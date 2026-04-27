@@ -109,7 +109,7 @@ function CardModal({card,patchCard,deleteCard,onClose}){
   const[saved,setSaved]=useState(false);
   useEffect(()=>{setTitle(card.title);setDesc(card.desc||'');setDue(card.due||'');setLabels(card.labels||[]);setSaved(false);},[card.id]);
   const save=()=>{patchCard(card.id,{title:title.trim()||card.title,desc,due,labels});setSaved(true);setTimeout(()=>setSaved(false),1500);};
-  const toggleL=k=>{const n=labels.includes(k)?labels.filter(x=>x!==k):[...labels,k];setLabels(n);patchCard(card.id,{labels:n});};
+  const toggleL=k=>{const n=labels.includes(k)?labels.filter(x=>x!==k):[...labels,k];setLabels(n);};
   return React.createElement('div',{
     style:{background:BG,borderRadius:'var(--border-radius-lg)',border:BD,width:'100%',maxWidth:520,padding:'1.5rem',flexShrink:0},
     onClick:e=>e.stopPropagation()
