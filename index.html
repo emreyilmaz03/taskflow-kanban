@@ -4,7 +4,6 @@
   --font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
   --border-radius-md:6px;
   --border-radius-lg:10px;
-  /* Light mode */
   --color-text-primary:#1a1a1a;
   --color-text-secondary:#6b7280;
   --color-text-danger:#b91c1c;
@@ -51,8 +50,28 @@ button.danger:hover{opacity:0.85}
 <script>
 const {useState,useRef,useCallback,useEffect}=React;
 const SK='tf_v5';
-const SSK='tf_sess'; // session key — stores logged-in user id
-const ld=()=>{try{return JSON.parse(localStorage.getItem(SK))||null}catch{return null}};
+const SSK='tf_sess';
+
+const mkCode=()=>Math.random().toString(36).slice(2,8).toUpperCase();
+
+// Load with migration — adds pos/shareCode/collaborators to existing boards
+const ld=()=>{
+  try{
+    const d=JSON.parse(localStorage.getItem(SK))||null;
+    if(!d)return null;
+    return{...d,
+      boards:(d.boards||[]).map((b,i)=>{
+        const base={pos:(i+1)*1024,shareCode:mkCode(),...b};
+        // Migrate collaborators: string[] → {id,role}[]
+        base.collaborators=(Array.isArray(b.collaborators)?b.collaborators:[])
+          .map(c=>typeof c==='string'?{id:c,role:'viewer'}:c);
+        return base;
+      }),
+      // Migrate inbox: global array → per-user object
+      inbox:Array.isArray(d.inbox)?{}:(d.inbox||{})
+    };
+  }catch{return null;}
+};
 const sv=d=>{try{localStorage.setItem(SK,JSON.stringify(d))}catch{}};
 const ldSess=()=>{try{return localStorage.getItem(SSK)||null}catch{return null}};
 const svSess=id=>{try{if(id)localStorage.setItem(SSK,id);else localStorage.removeItem(SSK);}catch{}};
@@ -67,9 +86,34 @@ const LABELS=[
   {k:'design',name:'Design',bg:'#EEEDFE',fg:'#3C3489'},
   {k:'qa',name:'QA',bg:'#E1F5EE',fg:'#0F6E56'},
 ];
+const COVERS=['#fecaca','#fed7aa','#fef08a','#bbf7d0','#bae6fd','#c4b5fd','#fbcfe8','#e2e8f0'];
+
+const relTime=ts=>{
+  const d=Date.now()-ts,m=Math.floor(d/6e4);
+  if(m<1)return'just now';if(m<60)return m+'m ago';
+  const h=Math.floor(m/60);if(h<24)return h+'h ago';
+  return Math.floor(h/24)+'d ago';
+};
+const getDueStyle=due=>{
+  if(!due)return null;
+  const today=new Date();today.setHours(0,0,0,0);
+  const d=new Date(due+'T00:00:00');
+  if(d<today)return{bg:'#fef2f2',fg:'#b91c1c',label:'Overdue'};
+  if(d.getTime()===today.getTime())return{bg:'#fffbeb',fg:'#b45309',label:'Today'};
+  return null;
+};
 
 function demo(bid){
   const[c1,c2,c3,c4]=[uid(),uid(),uid(),uid()];
+  const now=Date.now();
+  const colTitles=['Backlog','In Progress','Review','Done'];
+  const colIds=[c1,c2,c3,c4];
+  const mk=(colId,title,desc,labels,due,pos,cl,actExtra,cover,assignee)=>({
+    id:uid(),colId,boardId:bid,title,desc,labels,due,pos,
+    checklist:(cl||[]).map(t=>({id:uid(),text:t.t,done:t.d||false})),
+    activity:[{type:'create',colTitle:colTitles[colIds.indexOf(colId)],ts:now-86400000*3},...(actExtra||[])],
+    cover:cover||'',assignee:assignee||''
+  });
   return{
     cols:[
       {id:c1,boardId:bid,title:'Backlog',pos:1024},
@@ -78,12 +122,26 @@ function demo(bid){
       {id:c4,boardId:bid,title:'Done',pos:4096},
     ],
     cards:[
-      {id:uid(),colId:c1,boardId:bid,title:'Setup monorepo & CI/CD',desc:'Init repo, GitHub Actions, Vercel preview deploys',labels:['feature'],due:'',pos:1024},
-      {id:uid(),colId:c1,boardId:bid,title:'Design system tokens',desc:'Colors, spacing, typography variables',labels:['design'],due:'2025-05-20',pos:2048},
-      {id:uid(),colId:c2,boardId:bid,title:'Auth API (login / register)',desc:'JWT access + refresh token flow, bcrypt passwords',labels:['feature','bug'],due:'2025-05-10',pos:1024},
-      {id:uid(),colId:c2,boardId:bid,title:'Board data model',desc:'Users → Boards → Columns → Cards with fractional ordering',labels:['feature'],due:'',pos:2048},
-      {id:uid(),colId:c3,boardId:bid,title:'Drag & drop',desc:'HTML5 DnD with visual drop indicators and pos persistence',labels:['feature','improve'],due:'2025-05-08',pos:1024},
-      {id:uid(),colId:c4,boardId:bid,title:'Database migrations',desc:'Postgres tables, foreign keys, proper indexes',labels:['feature'],due:'',pos:1024},
+      mk(c1,'Setup monorepo & CI/CD','Init repo, GitHub Actions, Vercel preview deploys',['feature'],'',1024,[],[],'' ,''),
+      mk(c1,'Design system tokens','Colors, spacing, typography variables',['design'],'2025-05-20',2048,
+        [{t:'Color palette',d:true},{t:'Spacing scale'},{t:'Typography'}],[],
+        '#bae6fd','Ali'),
+      mk(c2,'Auth API (login / register)','JWT access + refresh token flow',['feature','bug'],'2025-05-10',1024,
+        [{t:'Login endpoint',d:true},{t:'Register endpoint',d:true},{t:'Refresh token'}],
+        [{type:'move',fromColTitle:'Backlog',toColTitle:'In Progress',ts:now-86400000}],
+        '','Ece'),
+      mk(c2,'Board data model','Users → Boards → Columns → Cards',['feature'],'',2048,[],
+        [{type:'move',fromColTitle:'Backlog',toColTitle:'In Progress',ts:now-43200000}],
+        '',''),
+      mk(c3,'Drag & drop','HTML5 DnD with touch support',['feature','improve'],'2025-05-08',1024,
+        [{t:'Desktop HTML5 DnD',d:true},{t:'Touch support',d:true},{t:'Col reorder',d:true}],
+        [{type:'move',fromColTitle:'Backlog',toColTitle:'In Progress',ts:now-86400000*2},
+         {type:'move',fromColTitle:'In Progress',toColTitle:'Review',ts:now-3600000}],
+        '#bbf7d0','Can'),
+      mk(c4,'Database migrations','Postgres tables, foreign keys, proper indexes',['feature'],'',1024,
+        [{t:'Users table',d:true},{t:'Boards table',d:true},{t:'Cards table',d:true}],
+        [{type:'move',fromColTitle:'Backlog',toColTitle:'Done',ts:now-86400000*2}],
+        '','Ali'),
     ]
   };
 }
@@ -101,57 +159,266 @@ const T1='var(--color-text-primary)',T2='var(--color-text-secondary)',BG='var(--
   BG2='var(--color-background-secondary)',BG3='var(--color-background-tertiary)',
   BD='0.5px solid var(--color-border-tertiary)',BDS='0.5px solid var(--color-border-secondary)';
 
-function CardModal({card,patchCard,deleteCard,onClose}){
+function SL({txt,noMb}){
+  return React.createElement('p',{style:{fontSize:11,color:T2,fontWeight:500,letterSpacing:'0.04em',
+    textTransform:'uppercase',marginBottom:noMb?0:5}},txt);
+}
+
+// ─── Card Modal ───────────────────────────────────────────────────────────────
+function CardModal({card,patchCard,deleteCard,onClose,canEdit}){
   const[title,setTitle]=useState(card.title);
   const[desc,setDesc]=useState(card.desc||'');
   const[due,setDue]=useState(card.due||'');
   const[labels,setLabels]=useState(card.labels||[]);
+  const[cover,setCover]=useState(card.cover||'');
+  const[assignee,setAssignee]=useState(card.assignee||'');
+  const[checklist,setChecklist]=useState(card.checklist||[]);
+  const[newCI,setNewCI]=useState('');
   const[saved,setSaved]=useState(false);
-  useEffect(()=>{setTitle(card.title);setDesc(card.desc||'');setDue(card.due||'');setLabels(card.labels||[]);setSaved(false);},[card.id]);
-  const save=()=>{patchCard(card.id,{title:title.trim()||card.title,desc,due,labels});setSaved(true);setTimeout(()=>setSaved(false),1500);};
-  const toggleL=k=>{const n=labels.includes(k)?labels.filter(x=>x!==k):[...labels,k];setLabels(n);};
+
+  useEffect(()=>{
+    setTitle(card.title);setDesc(card.desc||'');setDue(card.due||'');
+    setLabels(card.labels||[]);setCover(card.cover||'');
+    setAssignee(card.assignee||'');setChecklist(card.checklist||[]);setSaved(false);
+  },[card.id]);
+
+  const mk=()=>setSaved(false);
+  const save=()=>{patchCard(card.id,{title:title.trim()||card.title,desc,due,labels,cover,assignee,checklist});setSaved(true);setTimeout(()=>setSaved(false),1500);};
+  const toggleL=k=>{setLabels(l=>l.includes(k)?l.filter(x=>x!==k):[...l,k]);mk();};
+  const addCI=()=>{if(!newCI.trim())return;setChecklist(l=>[...l,{id:uid(),text:newCI.trim(),done:false}]);setNewCI('');mk();};
+  const toggleCI=id=>{setChecklist(l=>l.map(i=>i.id===id?{...i,done:!i.done}:i));mk();};
+  const delCI=id=>{setChecklist(l=>l.filter(i=>i.id!==id));mk();};
+  const clTotal=checklist.length,clDone=checklist.filter(i=>i.done).length;
+  const clPct=clTotal>0?Math.round(clDone/clTotal*100):0;
+  const dc=getDueStyle(due);
+  const act=card.activity||[];
+
   return React.createElement('div',{
-    style:{background:BG,borderRadius:'var(--border-radius-lg)',border:BD,width:'100%',maxWidth:520,padding:'1.5rem',flexShrink:0},
+    style:{background:BG,borderRadius:'var(--border-radius-lg)',border:BDS,width:'100%',maxWidth:520,
+      flexShrink:0,overflow:'hidden',maxHeight:'calc(100vh - 5rem)',display:'flex',flexDirection:'column'},
     onClick:e=>e.stopPropagation()
   },
-    React.createElement('h2',{className:'sr-only'},'Card details'),
-    React.createElement('div',{style:{display:'flex',alignItems:'flex-start',gap:10,marginBottom:'1rem'}},
-      React.createElement('textarea',{value:title,onChange:e=>{setTitle(e.target.value);setSaved(false);},
-        onKeyDown:e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();save();}},
-        rows:2,placeholder:'Card title...',
-        style:{flex:1,fontSize:15,fontWeight:500,resize:'none',border:BDS,borderRadius:'var(--border-radius-md)',background:BG2,padding:'6px 8px',color:T1,fontFamily:'inherit',lineHeight:1.4}}),
-      React.createElement('button',{onClick:onClose,style:{background:'none',border:'none',fontSize:20,color:T2,padding:'0 4px',lineHeight:1,flexShrink:0}},'×')
-    ),
-    React.createElement('div',{style:{marginBottom:'1rem'}},
-      React.createElement('p',{style:{fontSize:11,color:T2,fontWeight:500,marginBottom:6,letterSpacing:'0.05em',textTransform:'uppercase'}},'Labels'),
-      React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:6}},
-        LABELS.map(l=>{
-          const on=labels.includes(l.k);
-          return React.createElement('button',{key:l.k,onClick:()=>toggleL(l.k),style:{padding:'3px 10px',fontSize:12,borderRadius:10,border:on?'none':BDS,background:on?l.bg:'transparent',color:on?l.fg:T2,fontWeight:on?500:400}},l.name);
-        })
-      )
-    ),
-    React.createElement('div',{style:{marginBottom:'1rem'}},
-      React.createElement('p',{style:{fontSize:11,color:T2,fontWeight:500,marginBottom:6,letterSpacing:'0.05em',textTransform:'uppercase'}},'Due date'),
-      React.createElement('input',{type:'date',value:due,onChange:e=>{setDue(e.target.value);setSaved(false);},style:{width:'auto'}})
-    ),
-    React.createElement('div',{style:{marginBottom:'1.5rem'}},
-      React.createElement('p',{style:{fontSize:11,color:T2,fontWeight:500,marginBottom:6,letterSpacing:'0.05em',textTransform:'uppercase'}},'Description'),
-      React.createElement('textarea',{value:desc,onChange:e=>{setDesc(e.target.value);setSaved(false);},placeholder:'Add a description...',rows:4,style:{resize:'vertical',minHeight:80,background:BG2}})
-    ),
-    React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},
-      React.createElement('button',{className:'danger',onClick:()=>deleteCard(card.id)},'Delete card'),
-      React.createElement('div',{style:{display:'flex',alignItems:'center',gap:10}},
-        saved&&React.createElement('span',{style:{fontSize:12,color:'#3B6D11'}},'✓ Saved'),
-        React.createElement('button',{className:'primary',onClick:save},'Save changes')
+    cover&&React.createElement('div',{style:{height:7,background:cover,flexShrink:0}}),
+    React.createElement('div',{style:{padding:'1.25rem',overflowY:'auto',flex:1}},
+
+      React.createElement('div',{style:{display:'flex',alignItems:'flex-start',gap:10,marginBottom:'1rem'}},
+        React.createElement('textarea',{value:title,onChange:e=>{setTitle(e.target.value);mk();},
+          onKeyDown:e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();save();}},
+          rows:2,placeholder:'Card title...',
+          style:{flex:1,fontSize:15,fontWeight:500,resize:'none',border:BDS,borderRadius:'var(--border-radius-md)',
+            background:BG2,padding:'6px 8px',color:T1,fontFamily:'inherit',lineHeight:1.4}}),
+        React.createElement('button',{onClick:onClose,style:{background:'none',border:'none',fontSize:20,color:T2,padding:'0 4px',lineHeight:1,flexShrink:0}},'×')
+      ),
+
+      React.createElement('div',{style:{marginBottom:'1rem'}},
+        React.createElement(SL,{txt:'Cover'}),
+        React.createElement('div',{style:{display:'flex',gap:5,alignItems:'center',flexWrap:'wrap'}},
+          COVERS.map(c=>React.createElement('button',{key:c,onClick:()=>{setCover(cover===c?'':c);mk();},
+            style:{width:24,height:24,borderRadius:4,background:c,padding:0,flexShrink:0,minWidth:24,
+              border:cover===c?'2px solid #378ADD':'1.5px solid transparent'}})),
+          cover&&React.createElement('button',{onClick:()=>{setCover('');mk();},style:{fontSize:11,color:T2,padding:'2px 8px',border:BDS,marginLeft:2}},'✕ Clear')
+        )
+      ),
+
+      React.createElement('div',{style:{marginBottom:'1rem'}},
+        React.createElement(SL,{txt:'Labels'}),
+        React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:6}},
+          LABELS.map(l=>{const on=labels.includes(l.k);
+            return React.createElement('button',{key:l.k,onClick:()=>toggleL(l.k),
+              style:{padding:'3px 10px',fontSize:12,borderRadius:10,border:on?'none':BDS,
+                background:on?l.bg:'transparent',color:on?l.fg:T2,fontWeight:on?500:400}},l.name);})
+        )
+      ),
+
+      React.createElement('div',{style:{display:'flex',gap:12,marginBottom:'1rem'}},
+        React.createElement('div',{style:{flex:1}},
+          React.createElement(SL,{txt:'Due date'}),
+          React.createElement('div',{style:{display:'flex',gap:6,alignItems:'center'}},
+            React.createElement('input',{type:'date',value:due,onChange:e=>{setDue(e.target.value);mk();},
+              style:{flex:1,background:dc?dc.bg:'',color:dc?dc.fg:''}}),
+            due&&React.createElement('button',{onClick:()=>{setDue('');mk();},title:'Clear',
+              style:{border:'none',background:'none',color:T2,padding:'4px 6px',lineHeight:1,fontSize:13,flexShrink:0}},'✕')
+          )
+        ),
+        React.createElement('div',{style:{flex:1}},
+          React.createElement(SL,{txt:'Assignee'}),
+          React.createElement('input',{type:'text',value:assignee,onChange:e=>{setAssignee(e.target.value);mk();},placeholder:'Name...',maxLength:20})
+        )
+      ),
+
+      React.createElement('div',{style:{marginBottom:'1rem'}},
+        React.createElement(SL,{txt:'Description'}),
+        React.createElement('textarea',{value:desc,onChange:e=>{setDesc(e.target.value);mk();},
+          placeholder:'Add a description...',rows:4,style:{resize:'vertical',minHeight:80,background:BG2}})
+      ),
+
+      React.createElement('div',{style:{marginBottom:'1rem'}},
+        React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:5}},
+          React.createElement(SL,{txt:'Checklist',noMb:true}),
+          clTotal>0&&React.createElement('span',{style:{fontSize:11,color:clPct===100?'#22c55e':T2,fontWeight:clPct===100?500:400}},clDone+'/'+clTotal+(clPct===100?' ✓':''))
+        ),
+        clTotal>0&&React.createElement('div',{style:{height:4,background:'var(--color-border-tertiary)',borderRadius:2,overflow:'hidden',marginBottom:8}},
+          React.createElement('div',{style:{height:'100%',width:clPct+'%',background:clPct===100?'#22c55e':'#378ADD',borderRadius:2,transition:'width 0.3s'}})
+        ),
+        checklist.map(item=>React.createElement('div',{key:item.id,style:{display:'flex',alignItems:'flex-start',gap:7,padding:'5px 0',borderBottom:BD}},
+          React.createElement('input',{type:'checkbox',checked:item.done,onChange:()=>toggleCI(item.id),
+            style:{width:14,height:14,marginTop:1,flexShrink:0,cursor:'pointer',accentColor:'#378ADD'}}),
+          React.createElement('span',{style:{flex:1,fontSize:13,color:item.done?T2:T1,
+            textDecoration:item.done?'line-through':'none',lineHeight:1.45}},item.text),
+          React.createElement('button',{onClick:()=>delCI(item.id),
+            style:{border:'none',background:'none',color:T2,fontSize:14,padding:'0 3px',lineHeight:1,flexShrink:0},
+            onMouseEnter:e=>e.currentTarget.style.color=T1,onMouseLeave:e=>e.currentTarget.style.color=T2},'×')
+        )),
+        React.createElement('div',{style:{display:'flex',gap:6,marginTop:8}},
+          React.createElement('input',{value:newCI,onChange:e=>setNewCI(e.target.value),
+            onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();addCI();}if(e.key==='Escape')setNewCI('');},
+            placeholder:'Add an item...',style:{flex:1,fontSize:12}}),
+          React.createElement('button',{onClick:addCI,style:{padding:'5px 10px',fontSize:12,whiteSpace:'nowrap'}},'Add')
+        )
+      ),
+
+      // Activity log
+      act.length>0&&React.createElement('div',{style:{marginBottom:'1rem'}},
+        React.createElement(SL,{txt:'Activity'}),
+        React.createElement('div',{style:{background:BG2,borderRadius:'var(--border-radius-md)',padding:'2px 10px'}},
+          [...act].reverse().map((a,i)=>React.createElement('div',{key:i,
+            style:{display:'flex',gap:8,alignItems:'flex-start',padding:'7px 0',
+              borderBottom:i<act.length-1?BD:'none',fontSize:12}},
+            React.createElement('span',{style:{fontSize:14,flexShrink:0,lineHeight:1.5,
+              color:a.type==='move'?'#378ADD':'#22c55e'}},a.type==='move'?'↕':'✦'),
+            React.createElement('span',{style:{flex:1,lineHeight:1.6,color:T1}},
+              a.type==='move'
+                ?React.createElement('span',null,
+                    React.createElement('span',{style:{color:T2}},'Moved '),
+                    React.createElement('strong',{style:{fontWeight:500,color:T1}},a.fromColTitle),
+                    React.createElement('span',{style:{color:T2}},' → '),
+                    React.createElement('strong',{style:{fontWeight:500,color:T1}},a.toColTitle))
+                :React.createElement('span',{style:{color:T2}},'Created in ',
+                    React.createElement('strong',{style:{fontWeight:500,color:T1}},a.colTitle||'?'))
+            ),
+            React.createElement('span',{style:{fontSize:11,color:T2,flexShrink:0,lineHeight:1.6}},relTime(a.ts))
+          ))
+        )
+      ),
+
+      React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',paddingTop:'0.75rem',borderTop:BD}},
+        canEdit
+          ?React.createElement('button',{className:'danger',onClick:()=>deleteCard(card.id)},'Delete card')
+          :React.createElement('span',{style:{fontSize:11,color:T2}},'👁 View only'),
+        React.createElement('div',{style:{display:'flex',alignItems:'center',gap:10}},
+          saved&&React.createElement('span',{style:{fontSize:12,color:'#3B6D11'}},'✓ Saved'),
+          canEdit&&React.createElement('button',{className:'primary',onClick:save},'Save changes')
+        )
       )
     )
   );
 }
 
+// ─── Share Modal ──────────────────────────────────────────────────────────────
+function ShareModal({board,allUsers,currentUser,onClose,onRemoveCollab,onSetCollabRole}){
+  const[copied,setCopied]=useState(false);
+  const collabs=(board.collaborators||[]).map(c=>({collab:c,user:allUsers.find(u=>u.id===c.id)})).filter(c=>c.user);
+  const ownerUser=allUsers.find(u=>u.id===board.uid);
+  const isOwner=board.uid===currentUser?.id;
+  const myCollab=collabs.find(c=>c.user?.id===currentUser?.id);
+
+  const fallbackCopy=text=>{
+    const ta=document.createElement('textarea');ta.value=text;
+    ta.style.cssText='position:fixed;top:-9999px;opacity:0;';
+    document.body.appendChild(ta);ta.focus();ta.select();
+    try{document.execCommand('copy');setCopied(true);setTimeout(()=>setCopied(false),2000);}catch{}
+    document.body.removeChild(ta);
+  };
+  const copy=()=>{
+    const text=board.shareCode||'';
+    if(navigator.clipboard&&window.isSecureContext){
+      navigator.clipboard.writeText(text).then(()=>{setCopied(true);setTimeout(()=>setCopied(false),2000);}).catch(()=>fallbackCopy(text));
+    }else{fallbackCopy(text);}
+  };
+
+  const RBADGE={
+    owner:{label:'Owner',bg:'rgba(55,138,221,0.12)',fg:'#378ADD'},
+    admin:{label:'Admin',bg:'rgba(34,197,94,0.12)',fg:'#16a34a'},
+    viewer:{label:'Viewer',bg:BG3,fg:T2}
+  };
+
+  return React.createElement('div',{
+    onClick:e=>{if(e.target===e.currentTarget)onClose();},
+    style:{position:'fixed',inset:0,background:'rgba(0,0,0,0.45)',display:'flex',
+      alignItems:'center',justifyContent:'center',padding:'1rem',zIndex:200}
+  },
+    React.createElement('div',{onClick:e=>e.stopPropagation(),
+      style:{background:BG,borderRadius:'var(--border-radius-lg)',border:BDS,width:'100%',maxWidth:440,overflow:'hidden'}},
+      React.createElement('div',{style:{padding:'1rem 1.25rem',borderBottom:BD,display:'flex',alignItems:'center',gap:8}},
+        React.createElement('span',{style:{fontSize:16}},'🔗'),
+        React.createElement('span',{style:{flex:1,fontWeight:600,fontSize:15}},'Share Board'),
+        React.createElement('button',{onClick:onClose,style:{border:'none',background:'none',fontSize:20,color:T2,padding:'0 4px',lineHeight:1}},'×')
+      ),
+      React.createElement('div',{style:{padding:'1.25rem'}},
+        React.createElement('p',{style:{fontSize:12,color:T2,marginBottom:12}},
+          'Share the code with teammates. They join as Viewer. Owner can promote to Admin.'),
+        React.createElement('div',{style:{display:'flex',gap:8,alignItems:'stretch',marginBottom:'1.25rem'}},
+          React.createElement('div',{style:{flex:1,background:BG2,border:BDS,borderRadius:'var(--border-radius-md)',
+            padding:'12px 16px',display:'flex',alignItems:'center',justifyContent:'center'}},
+            React.createElement('code',{style:{fontFamily:'monospace',fontSize:24,fontWeight:700,
+              letterSpacing:'0.3em',color:'#378ADD',userSelect:'all'}},board.shareCode||'??????')
+          ),
+          React.createElement('button',{onClick:copy,
+            style:{padding:'0 16px',fontSize:12,whiteSpace:'nowrap',minWidth:72,
+              background:copied?'#22c55e':undefined,color:copied?'#fff':undefined,
+              borderColor:copied?'transparent':undefined}},
+            copied?'✓ Copied':'Copy')
+        ),
+        React.createElement(SL,{txt:'Who has access'}),
+        // Role legend (owner only sees this)
+        isOwner&&React.createElement('div',{style:{display:'flex',gap:6,marginBottom:10,flexWrap:'wrap'}},
+          ['viewer','admin'].map(r=>{const rb=RBADGE[r];return React.createElement('span',{key:r,style:{fontSize:10,fontWeight:500,padding:'2px 8px',borderRadius:10,background:rb.bg,color:rb.fg}},rb.label+': '+(r==='viewer'?'Read only':'Full access'));})),
+        // Owner row
+        React.createElement('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'8px 0',borderBottom:BD}},
+          React.createElement('div',{style:{width:30,height:30,borderRadius:'50%',background:'#378ADD',
+            display:'flex',alignItems:'center',justifyContent:'center',fontSize:12,fontWeight:700,color:'#fff',flexShrink:0}},
+            (ownerUser?.n||'?')[0].toUpperCase()),
+          React.createElement('span',{style:{flex:1,fontSize:13,color:T1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},ownerUser?.n||'Unknown'),
+          React.createElement('span',{style:{fontSize:11,fontWeight:600,background:RBADGE.owner.bg,color:RBADGE.owner.fg,borderRadius:10,padding:'2px 9px'}},'Owner')
+        ),
+        // Collaborator rows
+        collabs.length===0
+          ?React.createElement('p',{style:{fontSize:12,color:T2,padding:'12px 0',textAlign:'center',borderBottom:BD}},'No collaborators yet.')
+          :collabs.map(({collab,user:u})=>{
+              const rb=RBADGE[collab.role]||RBADGE.viewer;
+              return React.createElement('div',{key:u.id,
+                style:{display:'flex',alignItems:'center',gap:8,padding:'8px 0',borderBottom:BD}},
+                React.createElement('div',{style:{width:30,height:30,borderRadius:'50%',background:BG3,border:BDS,
+                  display:'flex',alignItems:'center',justifyContent:'center',fontSize:12,fontWeight:600,color:T1,flexShrink:0}},
+                  u.n[0].toUpperCase()),
+                React.createElement('span',{style:{flex:1,fontSize:13,color:T1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},u.n),
+                isOwner
+                  ?React.createElement('div',{style:{display:'flex',gap:4,alignItems:'center',flexShrink:0}},
+                      React.createElement('div',{style:{display:'flex',border:BDS,borderRadius:'var(--border-radius-md)',overflow:'hidden'}},
+                        ['viewer','admin'].map(r=>React.createElement('button',{key:r,onClick:()=>onSetCollabRole(u.id,r),
+                          style:{padding:'3px 8px',fontSize:11,border:'none',borderRadius:0,cursor:'pointer',
+                            background:collab.role===r?(r==='admin'?'rgba(34,197,94,0.15)':BG3):BG,
+                            color:collab.role===r?(r==='admin'?'#16a34a':T1):T2,
+                            fontWeight:collab.role===r?600:400}},
+                          r.charAt(0).toUpperCase()+r.slice(1)))
+                      ),
+                      React.createElement('button',{onClick:()=>onRemoveCollab(u.id),
+                        style:{fontSize:11,color:'var(--color-text-danger)',border:'none',background:'none',
+                          padding:'3px 6px',borderRadius:'var(--border-radius-md)',cursor:'pointer',whiteSpace:'nowrap'}},'✕')
+                    )
+                  :React.createElement('span',{style:{fontSize:11,fontWeight:600,background:rb.bg,color:rb.fg,borderRadius:10,padding:'2px 9px',whiteSpace:'nowrap'}},rb.label)
+              );
+            }),
+        !isOwner&&React.createElement('p',{style:{fontSize:11,color:T2,marginTop:10,textAlign:'center'}},
+          'You joined as '+(myCollab?.collab?.role||'viewer')+'.')
+      )
+    )
+  );
+}
+
+// ─── App ──────────────────────────────────────────────────────────────────────
 function App(){
-  const[db,setDB]=useState(()=>ld()||{users:[],boards:[],cols:[],cards:[]});
-  // Restore session from localStorage on load
+  const[db,setDB]=useState(()=>{const d=ld();return d||{users:[],boards:[],cols:[],cards:[],inbox:{}};});
   const initUser=()=>{const d=ld();const sid=ldSess();if(d&&sid){const u=d.users.find(u=>u.id===sid);if(u)return u;}return null;};
   const[user,setUser]=useState(initUser);
   const[page,setPage]=useState(()=>initUser()?'home':'auth');
@@ -167,21 +434,34 @@ function App(){
   const[newColName,setNewColName]=useState('');
   const[addCardCol,setAddCardCol]=useState(null);
   const[newCardTitle,setNewCardTitle]=useState('');
-  // Inline editing state
   const[editColId,setEditColId]=useState(null);
   const[editColTitle,setEditColTitle]=useState('');
   const[editingBoardName,setEditingBoardName]=useState(false);
   const[editBoardNameVal,setEditBoardNameVal]=useState('');
+  const[showInbox,setShowInbox]=useState(false);
+  const[newInboxItem,setNewInboxItem]=useState('');
+  // Board sharing
+  const[showShare,setShowShare]=useState(false);
+  const[joinCode,setJoinCode]=useState('');
+  const[joinErr,setJoinErr]=useState('');
+  const[showJoin,setShowJoin]=useState(false);
+  // Board DnD (home)
+  const[dragBoardId,setDragBoardId]=useState(null);
+  const[dropBoardT,setDropBoardT]=useState(null);
+
   const dragR=useRef(null);
   const[dragCId,setDragCId]=useState(null);
   const[dragColId,setDragColId]=useState(null);
   const[dropT,setDropT]=useState(null);
   const[dropColT,setDropColT]=useState(null);
-  // Touch drag-and-drop
   const touchStartPos=useRef(null);
   const touchGhostRef=useRef(null);
 
-  const mut=useCallback(fn=>setDB(prev=>{const n=fn({...prev,cards:[...prev.cards],cols:[...prev.cols],boards:[...prev.boards],users:[...prev.users]});sv(n);return n;}),[]);
+  const mut=useCallback(fn=>setDB(prev=>{
+    const n=fn({...prev,cards:[...prev.cards],cols:[...prev.cols],
+      boards:[...prev.boards],users:[...prev.users],inbox:{...(prev.inbox||{})}});
+    sv(n);return n;
+  }),[]);
 
   const doAuth=()=>{
     if(tab==='login'){
@@ -193,84 +473,128 @@ function App(){
       if(db.users.some(u=>u.n===uname.trim())){setErr('Username already taken');return;}
       const u={id:uid(),n:uname.trim(),p:pass};
       const bid=uid();
-      const board={id:bid,name:'My First Board',uid:u.id};
+      const board={id:bid,name:'My First Board',uid:u.id,pos:1024,shareCode:mkCode(),collaborators:[]};
       const{cols,cards}=demo(bid);
       mut(d=>({...d,users:[...d.users,u],boards:[...d.boards,board],cols:[...d.cols,...cols],cards:[...d.cards,...cards]}));
       setUser(u);svSess(u.id);setPage('home');setErr('');setUname('');setPass('');
     }
   };
 
-  const myBoards=()=>db.boards.filter(b=>b.uid===user?.id);
+  // Boards visible to current user, sorted by pos
+  const myBoards=()=>db.boards
+    .filter(b=>b.uid===user?.id||(b.collaborators||[]).some(c=>c.id===user?.id))
+    .sort((a,b)=>(a.pos||0)-(b.pos||0));
+
   const getCols=useCallback(bid=>db.cols.filter(c=>c.boardId===bid).sort((a,b)=>a.pos-b.pos),[db.cols]);
   const getCards=useCallback((colId,bid)=>db.cards.filter(c=>c.colId===colId&&c.boardId===bid).sort((a,b)=>a.pos-b.pos),[db.cards]);
 
   const doCreateBoard=()=>{
     if(!newBoardName.trim())return;
-    const b={id:uid(),name:newBoardName.trim(),uid:user.id};
+    const boards=myBoards();
+    const maxPos=boards.length?Math.max(...boards.map(b=>b.pos||0)):0;
+    const b={id:uid(),name:newBoardName.trim(),uid:user.id,pos:maxPos+1024,shareCode:mkCode(),collaborators:[]};
     mut(d=>({...d,boards:[...d.boards,b]}));
     setNewBoardName('');setShowNewBoard(false);setBoardId(b.id);setPage('board');
   };
 
+  const doJoinBoard=()=>{
+    const code=joinCode.trim().toUpperCase();
+    if(!code){setJoinErr('Enter a code');return;}
+    const b=db.boards.find(b=>b.shareCode===code);
+    if(!b){setJoinErr('Board not found. Check the code and try again.');return;}
+    if(b.uid===user?.id||(b.collaborators||[]).some(c=>c.id===user?.id)){setJoinErr('You already have access to this board.');return;}
+    mut(d=>({...d,boards:d.boards.map(x=>x.id===b.id?{...x,collaborators:[...(x.collaborators||[]),{id:user.id,role:'viewer'}]}:x)}));
+    setJoinCode('');setJoinErr('');setShowJoin(false);
+  };
+
   const doAddCol=()=>{
     if(!newColName.trim())return;
-    const cols=getCols(boardId);
-    const pos=cols.length?cols.at(-1).pos+1024:1024;
+    const cols=getCols(boardId);const pos=cols.length?cols.at(-1).pos+1024:1024;
     mut(d=>({...d,cols:[...d.cols,{id:uid(),boardId,title:newColName.trim(),pos}]}));
     setNewColName('');setAddColOpen(false);
   };
-
   const doDeleteCol=colId=>{mut(d=>({...d,cols:d.cols.filter(c=>c.id!==colId),cards:d.cards.filter(c=>c.colId!==colId)}));};
-
   const doAddCard=colId=>{
     if(!newCardTitle.trim())return;
-    const cards=getCards(colId,boardId);
-    const pos=cards.length?cards.at(-1).pos+1024:1024;
-    mut(d=>({...d,cards:[...d.cards,{id:uid(),colId,boardId,title:newCardTitle.trim(),desc:'',labels:[],due:'',pos}]}));
+    const cards=getCards(colId,boardId);const pos=cards.length?cards.at(-1).pos+1024:1024;
+    const col=db.cols.find(c=>c.id===colId);
+    mut(d=>({...d,cards:[...d.cards,{id:uid(),colId,boardId,title:newCardTitle.trim(),desc:'',labels:[],due:'',pos,
+      checklist:[],activity:[{type:'create',colTitle:col?.title||'',ts:Date.now()}],cover:'',assignee:''}]}));
     setNewCardTitle('');setAddCardCol(null);
   };
-
   const patchCard=(cid,patch)=>mut(d=>({...d,cards:d.cards.map(c=>c.id===cid?{...c,...patch}:c)}));
   const deleteCard=cid=>{mut(d=>({...d,cards:d.cards.filter(c=>c.id!==cid)}));setModalCard(null);};
-
-  // Board delete (cascades cols + cards)
-  const doDeleteBoard=(bid,e)=>{e.stopPropagation();if(!confirm('Delete this board and all its cards?'))return;mut(d=>({...d,boards:d.boards.filter(b=>b.id!==bid),cols:d.cols.filter(c=>c.boardId!==bid),cards:d.cards.filter(c=>c.boardId!==bid)}));};
-  // Column rename
+  const doDeleteBoard=(bid,e)=>{
+    e.stopPropagation();if(!confirm('Delete this board and all its cards?'))return;
+    mut(d=>({...d,boards:d.boards.filter(b=>b.id!==bid),cols:d.cols.filter(c=>c.boardId!==bid),cards:d.cards.filter(c=>c.boardId!==bid)}));
+  };
+  const doLeaveBoard=(bid,e)=>{
+    e.stopPropagation();if(!confirm('Leave this board?'))return;
+    mut(d=>({...d,boards:d.boards.map(b=>b.id===bid?{...b,collaborators:(b.collaborators||[]).filter(c=>c.id!==user?.id)}:b)}));
+  };
+  const doRemoveCollab=(collabId)=>{
+    mut(d=>({...d,boards:d.boards.map(b=>b.id===boardId?{...b,collaborators:(b.collaborators||[]).filter(c=>c.id!==collabId)}:b)}));
+  };
+  const doSetCollabRole=(collabId,role)=>{
+    mut(d=>({...d,boards:d.boards.map(b=>b.id===boardId?{...b,collaborators:(b.collaborators||[]).map(c=>c.id===collabId?{...c,role}:c)}:b)}));
+  };
   const doRenameCol=(colId,title)=>{if(!title.trim())return;mut(d=>({...d,cols:d.cols.map(c=>c.id===colId?{...c,title:title.trim()}:c)}));setEditColId(null);};
-  // Board rename
   const doRenameBoard=(bid,name)=>{if(!name.trim())return;mut(d=>({...d,boards:d.boards.map(b=>b.id===bid?{...b,name:name.trim()}:b)}));setEditingBoardName(false);};
 
-  // --- TOUCH DRAG-AND-DROP ---
+  // Board DnD (home page)
+  const onBoardDragStart=(e,bid)=>{setDragBoardId(bid);e.dataTransfer.effectAllowed='move';};
+  const onBoardDragOver=(e,bid)=>{
+    if(!dragBoardId||dragBoardId===bid)return;e.preventDefault();
+    const rect=e.currentTarget.getBoundingClientRect();
+    setDropBoardT({bid,side:e.clientX<rect.left+rect.width/2?'left':'right'});
+  };
+  const onBoardDrop=(e,targetId)=>{
+    e.preventDefault();
+    if(!dragBoardId||dragBoardId===targetId){setDragBoardId(null);setDropBoardT(null);return;}
+    const side=dropBoardT?.side||'right';
+    mut(d=>{
+      const all=d.boards.filter(b=>b.uid===user?.id||(b.collaborators||[]).includes(user?.id)).sort((a,b)=>(a.pos||0)-(b.pos||0));
+      const filt=all.filter(b=>b.id!==dragBoardId);
+      const ti=filt.findIndex(b=>b.id===targetId);
+      const ins=side==='left'?ti:(ti<0?filt.length:ti+1);
+      filt.splice(ins,0,all.find(b=>b.id===dragBoardId));
+      const pm=Object.fromEntries(filt.map((b,i)=>[b.id,(i+1)*1024]));
+      return{...d,boards:d.boards.map(b=>pm[b.id]!==undefined?{...b,pos:pm[b.id]}:b)};
+    });
+    setDragBoardId(null);setDropBoardT(null);
+  };
+  const onBoardDragEnd=()=>{setDragBoardId(null);setDropBoardT(null);};
+
+  // Inbox — per user
+  const inboxItems=((db.inbox||{})[user?.id])||[];
+  const addInboxItem=()=>{if(!newInboxItem.trim())return;const uid_=user?.id;mut(d=>({...d,inbox:{...(d.inbox||{}),[uid_]:[...((d.inbox||{})[uid_]||[]),{id:uid(),title:newInboxItem.trim(),done:false,created:Date.now()}]}}));setNewInboxItem('');};
+  const toggleInboxItem=id=>{const uid_=user?.id;mut(d=>({...d,inbox:{...(d.inbox||{}),[uid_]:((d.inbox||{})[uid_]||[]).map(i=>i.id===id?{...i,done:!i.done}:i)}}));};
+  const deleteInboxItem=id=>{const uid_=user?.id;mut(d=>({...d,inbox:{...(d.inbox||{}),[uid_]:((d.inbox||{})[uid_]||[]).filter(i=>i.id!==id)}}));};
+  const clearDoneInbox=()=>{const uid_=user?.id;mut(d=>({...d,inbox:{...(d.inbox||{}),[uid_]:((d.inbox||{})[uid_]||[]).filter(i=>!i.done)}}));};
+
+  // Touch drag
   const onCardTouchStart=(e,cardId,colId)=>{
     if(e.touches.length!==1)return;
-    const touch=e.touches[0];
-    const el=e.currentTarget;
-    const rect=el.getBoundingClientRect();
+    const touch=e.touches[0];const el=e.currentTarget;const rect=el.getBoundingClientRect();
     touchStartPos.current={startX:touch.clientX,startY:touch.clientY,elLeft:rect.left,elTop:rect.top,elW:rect.width,cardId,colId,el};
   };
   const onCardTouchMove=(e)=>{
-    const sp=touchStartPos.current;
-    if(!sp)return;
-    const touch=e.touches[0];
-    const dx=touch.clientX-sp.startX,dy=touch.clientY-sp.startY;
+    const sp=touchStartPos.current;if(!sp)return;
+    const touch=e.touches[0];const dx=touch.clientX-sp.startX,dy=touch.clientY-sp.startY;
     if(!dragR.current&&Math.hypot(dx,dy)>6){
-      dragR.current={type:'card',id:sp.cardId,srcColId:sp.colId};
-      setDragCId(sp.cardId);
+      dragR.current={type:'card',id:sp.cardId,srcColId:sp.colId};setDragCId(sp.cardId);
       const ghost=sp.el.cloneNode(true);
       ghost.style.cssText=`position:fixed;left:${sp.elLeft}px;top:${sp.elTop}px;width:${sp.elW}px;opacity:0.85;pointer-events:none;z-index:1000;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,0.18);transition:none;`;
-      document.body.appendChild(ghost);
-      touchGhostRef.current=ghost;
+      document.body.appendChild(ghost);touchGhostRef.current=ghost;
     }
-    if(!dragR.current)return;
-    e.preventDefault();
+    if(!dragR.current)return;e.preventDefault();
     if(touchGhostRef.current){touchGhostRef.current.style.left=(sp.elLeft+dx)+'px';touchGhostRef.current.style.top=(sp.elTop+dy)+'px';}
     if(touchGhostRef.current)touchGhostRef.current.style.display='none';
     const hit=document.elementFromPoint(touch.clientX,touch.clientY);
     if(touchGhostRef.current)touchGhostRef.current.style.display='';
-    const cardEl=hit?.closest('[data-card-id]');
-    const colEl=hit?.closest('[data-col-id]');
+    const cardEl=hit?.closest('[data-card-id]');const colEl=hit?.closest('[data-col-id]');
     if(cardEl&&cardEl.dataset.cardId!==sp.cardId){
-      const rect=cardEl.getBoundingClientRect();
-      const top=touch.clientY<rect.top+rect.height/2;
+      const rect=cardEl.getBoundingClientRect();const top=touch.clientY<rect.top+rect.height/2;
       const cid=cardEl.closest('[data-col-id]')?.dataset.colId;
       if(cid)setDropT({colId:cid,cardId:cardEl.dataset.cardId,top});
     }else if(colEl){
@@ -284,133 +608,102 @@ function App(){
     if(!sp||!dragR.current){touchStartPos.current=null;return;}
     const touch=e.changedTouches[0];
     const hit=document.elementFromPoint(touch.clientX,touch.clientY);
-    const cardEl=hit?.closest('[data-card-id]');
-    const colEl=hit?.closest('[data-col-id]');
+    const cardEl=hit?.closest('[data-card-id]');const colEl=hit?.closest('[data-col-id]');
     const dr=dragR.current;
+    const mkAct=(prev,tcid)=>{const card=prev.cards.find(c=>c.id===dr.id);if(!card||card.colId===tcid)return[];return[{type:'move',fromColTitle:prev.cols.find(c=>c.id===card.colId)?.title||'?',toColTitle:prev.cols.find(c=>c.id===tcid)?.title||'?',ts:Date.now()}];};
     if(cardEl&&cardEl.dataset.cardId!==dr.id){
       const tcid=cardEl.closest('[data-col-id]')?.dataset.colId;
       if(tcid){
-        const rect=cardEl.getBoundingClientRect();
-        const isTop=touch.clientY<rect.top+rect.height/2;
-        setDB(prev=>{
-          const cards=prev.cards.filter(c=>c.colId===tcid&&c.boardId===boardId&&c.id!==dr.id).sort((a,b)=>a.pos-b.pos);
-          const idx=cards.findIndex(c=>c.id===cardEl.dataset.cardId);
-          const newPos=isTop?midP(idx>0?cards[idx-1].pos:undefined,cards[idx]?.pos):midP(cards[idx]?.pos,cards[idx+1]?.pos);
-          const n={...prev,cards:prev.cards.map(c=>c.id===dr.id?{...c,colId:tcid,pos:newPos}:c)};
-          sv(n);return n;
-        });
+        const rect=cardEl.getBoundingClientRect();const isTop=touch.clientY<rect.top+rect.height/2;
+        setDB(prev=>{const ae=mkAct(prev,tcid);const cards=prev.cards.filter(c=>c.colId===tcid&&c.boardId===boardId&&c.id!==dr.id).sort((a,b)=>a.pos-b.pos);const idx=cards.findIndex(c=>c.id===cardEl.dataset.cardId);const newPos=isTop?midP(idx>0?cards[idx-1].pos:undefined,cards[idx]?.pos):midP(cards[idx]?.pos,cards[idx+1]?.pos);const n={...prev,cards:prev.cards.map(c=>c.id===dr.id?{...c,colId:tcid,pos:newPos,activity:[...(c.activity||[]),...ae]}:c)};sv(n);return n;});
       }
     }else if(colEl&&!cardEl){
       const tcid=colEl.dataset.colId;
-      setDB(prev=>{
-        const cards=prev.cards.filter(c=>c.colId===tcid&&c.boardId===boardId&&c.id!==dr.id).sort((a,b)=>a.pos-b.pos);
-        const newPos=cards.length?cards.at(-1).pos+1024:1024;
-        const n={...prev,cards:prev.cards.map(c=>c.id===dr.id?{...c,colId:tcid,pos:newPos}:c)};
-        sv(n);return n;
-      });
+      setDB(prev=>{const ae=mkAct(prev,tcid);const cards=prev.cards.filter(c=>c.colId===tcid&&c.boardId===boardId&&c.id!==dr.id).sort((a,b)=>a.pos-b.pos);const newPos=cards.length?cards.at(-1).pos+1024:1024;const n={...prev,cards:prev.cards.map(c=>c.id===dr.id?{...c,colId:tcid,pos:newPos,activity:[...(c.activity||[]),...ae]}:c)};sv(n);return n;});
     }
-    touchStartPos.current=null;
-    endDrag();
+    touchStartPos.current=null;endDrag();
   };
 
-  // --- DRAG CARD ---
-  const onCardDragStart=(e,cardId,srcColId)=>{
-    e.stopPropagation();
-    dragR.current={type:'card',id:cardId,srcColId};
-    setDragCId(cardId);
-    e.dataTransfer.effectAllowed='move';
-    e.dataTransfer.setData('text/plain',cardId);
-  };
-
-  const onCardDragOver=(e,colId,cardId)=>{
-    if(dragR.current?.type!=='card')return;
-    e.preventDefault();e.stopPropagation();
-    const rect=e.currentTarget.getBoundingClientRect();
-    const top=e.clientY<rect.top+rect.height/2;
-    setDropT({colId,cardId,top});
-  };
-
-  const onColBodyOver=(e,colId)=>{
-    if(dragR.current?.type!=='card')return;
-    e.preventDefault();
-    setDropT(t=>(!t||t.colId!==colId||t.cardId)?{colId,cardId:null}:t);
-  };
-
+  const onCardDragStart=(e,cardId,srcColId)=>{e.stopPropagation();dragR.current={type:'card',id:cardId,srcColId};setDragCId(cardId);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',cardId);};
+  const onCardDragOver=(e,colId,cardId)=>{if(dragR.current?.type!=='card')return;e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect();setDropT({colId,cardId,top:e.clientY<rect.top+rect.height/2});};
+  const onColBodyOver=(e,colId)=>{if(dragR.current?.type!=='card')return;e.preventDefault();setDropT(t=>(!t||t.colId!==colId||t.cardId)?{colId,cardId:null}:t);};
   const onCardDrop=(e,colId,cardId)=>{
-    e.preventDefault();e.stopPropagation();
-    const dr=dragR.current;
-    if(!dr||dr.type!=='card')return;
-    const rect=e.currentTarget.getBoundingClientRect();
-    const isTop=e.clientY<rect.top+rect.height/2;
-    setDB(prev=>{
-      const cards=prev.cards.filter(c=>c.colId===colId&&c.boardId===boardId&&c.id!==dr.id).sort((a,b)=>a.pos-b.pos);
-      const idx=cards.findIndex(c=>c.id===cardId);
-      let newPos;
-      if(isTop){newPos=midP(idx>0?cards[idx-1].pos:undefined,cards[idx]?.pos);}
-      else{newPos=midP(cards[idx]?.pos,cards[idx+1]?.pos);}
-      const n={...prev,cards:prev.cards.map(c=>c.id===dr.id?{...c,colId,pos:newPos}:c)};
-      sv(n);return n;
-    });
+    e.preventDefault();e.stopPropagation();const dr=dragR.current;if(!dr||dr.type!=='card')return;
+    const isTop=e.clientY<e.currentTarget.getBoundingClientRect().top+e.currentTarget.getBoundingClientRect().height/2;
+    setDB(prev=>{const card=prev.cards.find(c=>c.id===dr.id);const isNew=card&&card.colId!==colId;const ae=isNew?[{type:'move',fromColTitle:prev.cols.find(c=>c.id===card.colId)?.title||'?',toColTitle:prev.cols.find(c=>c.id===colId)?.title||'?',ts:Date.now()}]:[];const cards=prev.cards.filter(c=>c.colId===colId&&c.boardId===boardId&&c.id!==dr.id).sort((a,b)=>a.pos-b.pos);const idx=cards.findIndex(c=>c.id===cardId);const newPos=isTop?midP(idx>0?cards[idx-1].pos:undefined,cards[idx]?.pos):midP(cards[idx]?.pos,cards[idx+1]?.pos);const n={...prev,cards:prev.cards.map(c=>c.id===dr.id?{...c,colId,pos:newPos,activity:[...(c.activity||[]),...ae]}:c)};sv(n);return n;});
     dragR.current=null;setDragCId(null);setDropT(null);
   };
-
   const onColBodyDrop=(e,colId)=>{
-    e.preventDefault();
-    const dr=dragR.current;
-    if(!dr||dr.type!=='card')return;
-    setDB(prev=>{
-      const cards=prev.cards.filter(c=>c.colId===colId&&c.boardId===boardId&&c.id!==dr.id).sort((a,b)=>a.pos-b.pos);
-      const newPos=cards.length?cards.at(-1).pos+1024:1024;
-      const n={...prev,cards:prev.cards.map(c=>c.id===dr.id?{...c,colId,pos:newPos}:c)};
-      sv(n);return n;
-    });
+    e.preventDefault();const dr=dragR.current;if(!dr||dr.type!=='card')return;
+    setDB(prev=>{const card=prev.cards.find(c=>c.id===dr.id);const isNew=card&&card.colId!==colId;const ae=isNew?[{type:'move',fromColTitle:prev.cols.find(c=>c.id===card.colId)?.title||'?',toColTitle:prev.cols.find(c=>c.id===colId)?.title||'?',ts:Date.now()}]:[];const cards=prev.cards.filter(c=>c.colId===colId&&c.boardId===boardId&&c.id!==dr.id).sort((a,b)=>a.pos-b.pos);const newPos=cards.length?cards.at(-1).pos+1024:1024;const n={...prev,cards:prev.cards.map(c=>c.id===dr.id?{...c,colId,pos:newPos,activity:[...(c.activity||[]),...ae]}:c)};sv(n);return n;});
     dragR.current=null;setDragCId(null);setDropT(null);
   };
-
-  // --- DRAG COL ---
-  const onColDragStart=(e,colId)=>{
-    if(dragR.current?.type==='card')return;
-    dragR.current={type:'col',id:colId};
-    setDragColId(colId);
-    e.dataTransfer.effectAllowed='move';
-  };
-  const onColDragOver=(e,colId)=>{
-    if(dragR.current?.type!=='col')return;
-    e.preventDefault();setDropColT(colId);
-  };
+  const onColDragStart=(e,colId)=>{if(dragR.current?.type==='card')return;dragR.current={type:'col',id:colId};setDragColId(colId);e.dataTransfer.effectAllowed='move';};
+  const onColDragOver=(e,colId)=>{if(dragR.current?.type!=='col')return;e.preventDefault();const rect=e.currentTarget.getBoundingClientRect();const side=e.clientX<rect.left+rect.width/2?'left':'right';setDropColT({colId,side});};
   const onColDrop=(e,targetId)=>{
-    e.preventDefault();
-    const dr=dragR.current;
-    if(!dr||dr.type!=='col'||dr.id===targetId){endDrag();return;}
-    setDB(prev=>{
-      const cols=prev.cols.filter(c=>c.boardId===boardId).sort((a,b)=>a.pos-b.pos);
-      const filt=cols.filter(c=>c.id!==dr.id);
-      const ti=filt.findIndex(c=>c.id===targetId);
-      filt.splice(ti,0,cols.find(c=>c.id===dr.id));
-      const pm=Object.fromEntries(filt.map((c,i)=>[c.id,(i+1)*1024]));
-      const n={...prev,cols:prev.cols.map(c=>pm[c.id]!==undefined?{...c,pos:pm[c.id]}:c)};
-      sv(n);return n;
-    });
+    e.preventDefault();const dr=dragR.current;if(!dr||dr.type!=='col'||dr.id===targetId){endDrag();return;}
+    const side=dropColT?.side||'left';
+    setDB(prev=>{const cols=prev.cols.filter(c=>c.boardId===boardId).sort((a,b)=>a.pos-b.pos);const filt=cols.filter(c=>c.id!==dr.id);const ti=filt.findIndex(c=>c.id===targetId);const ins=side==='left'?ti:(ti<0?filt.length:ti+1);filt.splice(ins,0,cols.find(c=>c.id===dr.id));const pm=Object.fromEntries(filt.map((c,i)=>[c.id,(i+1)*1024]));const n={...prev,cols:prev.cols.map(c=>pm[c.id]!==undefined?{...c,pos:pm[c.id]}:c)};sv(n);return n;});
     endDrag();
   };
   const endDrag=()=>{dragR.current=null;setDragCId(null);setDragColId(null);setDropT(null);setDropColT(null);};
 
   const currentBoard=boardId?db.boards.find(b=>b.id===boardId):null;
   const currentMC=modalCard?db.cards.find(c=>c.id===modalCard):null;
+  const inboxPending=inboxItems.filter(i=>!i.done).length;
 
-  // ---- AUTH ----
+  const inboxPanel=showInbox&&React.createElement('div',{
+    style:{position:'fixed',top:0,right:0,bottom:0,width:300,background:BG,borderLeft:BDS,zIndex:200,display:'flex',flexDirection:'column',boxShadow:'-8px 0 24px rgba(0,0,0,0.1)'}
+  },
+    React.createElement('div',{style:{padding:'12px 14px',borderBottom:BD,display:'flex',alignItems:'center',gap:8,flexShrink:0}},
+      React.createElement('span',{style:{fontSize:15}},'📥'),
+      React.createElement('span',{style:{flex:1,fontWeight:500,fontSize:14}},'Inbox'),
+      inboxPending>0&&React.createElement('span',{style:{background:'#378ADD',color:'#fff',borderRadius:10,padding:'1px 7px',fontSize:11,fontWeight:600}},inboxPending),
+      React.createElement('button',{onClick:()=>setShowInbox(false),style:{border:'none',background:'none',fontSize:18,color:T2,padding:'0 4px',lineHeight:1}},'×')
+    ),
+    React.createElement('div',{style:{padding:'10px 14px',borderBottom:BD,flexShrink:0}},
+      React.createElement('div',{style:{display:'flex',gap:6}},
+        React.createElement('input',{value:newInboxItem,onChange:e=>setNewInboxItem(e.target.value),
+          onKeyDown:e=>{if(e.key==='Enter')addInboxItem();if(e.key==='Escape')setShowInbox(false);},
+          placeholder:"What's on your mind?",style:{flex:1,fontSize:12},autoFocus:true}),
+        React.createElement('button',{onClick:addInboxItem,className:'primary',style:{padding:'5px 10px',fontSize:12,whiteSpace:'nowrap'}},'+')
+      )
+    ),
+    React.createElement('div',{style:{flex:1,overflowY:'auto',padding:'0 14px'}},
+      inboxItems.length===0
+        ?React.createElement('div',{style:{textAlign:'center',padding:'2.5rem 0',color:T2}},
+            React.createElement('p',{style:{fontSize:22,marginBottom:6}},'🎉'),
+            React.createElement('p',{style:{fontSize:13}},'Inbox is empty'))
+        :inboxItems.map(item=>React.createElement('div',{key:item.id,style:{display:'flex',alignItems:'flex-start',gap:7,padding:'8px 0',borderBottom:BD}},
+            React.createElement('input',{type:'checkbox',checked:item.done,onChange:()=>toggleInboxItem(item.id),style:{marginTop:2,width:14,height:14,flexShrink:0,cursor:'pointer',accentColor:'#378ADD'}}),
+            React.createElement('span',{style:{flex:1,fontSize:13,color:item.done?T2:T1,textDecoration:item.done?'line-through':'none',lineHeight:1.45}},item.title),
+            React.createElement('button',{onClick:()=>deleteInboxItem(item.id),style:{border:'none',background:'none',fontSize:13,color:T2,padding:'0 3px',flexShrink:0,lineHeight:1}},'×')
+          ))
+    ),
+    React.createElement('div',{style:{padding:'8px 14px',borderTop:BD,display:'flex',justifyContent:'space-between',alignItems:'center',flexShrink:0}},
+      React.createElement('span',{style:{fontSize:11,color:T2}},inboxPending+' pending'),
+      inboxItems.some(i=>i.done)&&React.createElement('button',{onClick:clearDoneInbox,style:{fontSize:11,padding:'3px 8px',color:T2,border:BDS}},'Clear done')
+    )
+  );
+
+  const inboxBtn=React.createElement('button',{onClick:()=>setShowInbox(v=>!v),
+    style:{display:'flex',alignItems:'center',gap:5,fontSize:12,padding:'4px 10px',border:BDS,borderRadius:'var(--border-radius-md)',background:showInbox?BG2:'none',color:showInbox?T1:T2}},
+    '📥',
+    inboxPending>0&&React.createElement('span',{style:{background:'#378ADD',color:'#fff',borderRadius:10,padding:'0 5px',fontSize:10,fontWeight:600,lineHeight:'16px'}},inboxPending)
+  );
+
+  // ── AUTH ──────────────────────────────────────────────────────────────────
   if(page==='auth')return React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'center',minHeight:'100vh',padding:'2rem',background:BG3}},
     React.createElement('div',{style:{width:'100%',maxWidth:380,background:BG,border:BD,borderRadius:'var(--border-radius-lg)',padding:'2rem'}},
-      React.createElement('h2',{className:'sr-only'},'TaskFlow authentication'),
       React.createElement('div',{style:{textAlign:'center',marginBottom:'1.5rem'}},
         React.createElement('div',{style:{display:'inline-flex',alignItems:'center',gap:8,marginBottom:6}},
-          React.createElement(Logo,{size:22}),
-          React.createElement('span',{style:{fontSize:18,fontWeight:500}},'TaskFlow')
-        ),
+          React.createElement(Logo,{size:22}),React.createElement('span',{style:{fontSize:18,fontWeight:500}},'TaskFlow')),
         React.createElement('p',{style:{fontSize:13,color:T2,margin:0}},'Project management for focused teams')
       ),
       React.createElement('div',{style:{display:'flex',border:BD,borderRadius:'var(--border-radius-md)',overflow:'hidden',marginBottom:'1.25rem'}},
-        ['login','register'].map(t=>React.createElement('button',{key:t,onClick:()=>{setTab(t);setErr('');},style:{flex:1,padding:'7px',border:'none',borderRadius:0,background:tab===t?BG3:BG,color:tab===t?T1:T2,fontWeight:tab===t?500:400,fontSize:13}},t==='login'?'Sign in':'Sign up'))
+        ['login','register'].map(t=>React.createElement('button',{key:t,onClick:()=>{setTab(t);setErr('');},
+          style:{flex:1,padding:'7px',border:'none',borderRadius:0,background:tab===t?BG3:BG,color:tab===t?T1:T2,fontWeight:tab===t?500:400,fontSize:13}},
+          t==='login'?'Sign in':'Sign up'))
       ),
       React.createElement('div',{style:{display:'flex',flexDirection:'column',gap:10}},
         React.createElement('input',{value:uname,onChange:e=>setUname(e.target.value),onKeyDown:e=>e.key==='Enter'&&doAuth(),placeholder:'Username'}),
@@ -418,59 +711,132 @@ function App(){
         err&&React.createElement('p',{style:{color:'var(--color-text-danger)',fontSize:12,margin:0}},err),
         React.createElement('button',{className:'primary',onClick:doAuth,style:{width:'100%'}},tab==='login'?'Sign in':'Create account')
       ),
-      tab==='register'&&React.createElement('p',{style:{textAlign:'center',fontSize:11,color:T2,marginTop:10,marginBottom:0}},'A demo board will be ready for you.')
+
     )
   );
 
-  // ---- HOME ----
+  // ── HOME ──────────────────────────────────────────────────────────────────
   const boards=myBoards();
   if(page==='home')return React.createElement('div',{style:{minHeight:'100vh',background:BG3}},
     React.createElement('nav',{style:{background:BG,borderBottom:BD,padding:'0 1.25rem',height:50,display:'flex',alignItems:'center',justifyContent:'space-between'}},
       React.createElement('div',{style:{display:'flex',alignItems:'center',gap:8}},React.createElement(Logo),React.createElement('span',{style:{fontWeight:500,fontSize:14}},'TaskFlow')),
-      React.createElement('div',{style:{display:'flex',alignItems:'center',gap:12}},
+      React.createElement('div',{style:{display:'flex',alignItems:'center',gap:10}},
+        inboxBtn,
         React.createElement('span',{style:{fontSize:12,color:T2}},user?.n),
-        React.createElement('button',{onClick:()=>{setUser(null);svSess(null);setPage('auth');},style:{fontSize:12,color:T2,border:'none',background:'none',padding:0}},'Sign out')
+        React.createElement('button',{onClick:()=>{setUser(null);svSess(null);setPage('auth');setShowInbox(false);},style:{fontSize:12,color:T2,border:'none',background:'none',padding:0}},'Sign out')
       )
     ),
-    React.createElement('div',{style:{padding:'2rem 1.25rem',maxWidth:880,margin:'0 auto'}},
+    React.createElement('div',{style:{padding:'2rem 1.25rem',maxWidth:900,margin:'0 auto'}},
       React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:'1.25rem'}},
         React.createElement('h1',{style:{fontSize:20,fontWeight:500}},'Your boards'),
-        React.createElement('button',{onClick:()=>setShowNewBoard(true),style:{fontSize:13}},'+ New board')
+        React.createElement('div',{style:{display:'flex',gap:8}},
+          React.createElement('button',{onClick:()=>{setShowJoin(v=>!v);setJoinCode('');setJoinErr('');},style:{fontSize:13}},showJoin?'✕ Cancel':'🔗 Join board'),
+          React.createElement('button',{onClick:()=>setShowNewBoard(true),style:{fontSize:13}},'+ New board')
+        )
       ),
+
+      // Join board form
+      showJoin&&React.createElement('div',{style:{background:BG,border:'1px solid var(--color-border-primary)',borderRadius:'var(--border-radius-lg)',padding:'1rem 1.25rem',marginBottom:'1.25rem'}},
+        React.createElement('p',{style:{fontSize:13,fontWeight:500,marginBottom:4}},'Join an existing board'),
+        React.createElement('p',{style:{fontSize:12,color:T2,marginBottom:10}},'Get the 6-letter code from a board owner and enter it below.'),
+        React.createElement('div',{style:{display:'flex',gap:8,alignItems:'flex-start'}},
+          React.createElement('div',{style:{flex:1}},
+            React.createElement('input',{autoFocus:true,value:joinCode,
+              onChange:e=>{setJoinCode(e.target.value.toUpperCase().slice(0,6));setJoinErr('');},
+              onKeyDown:e=>{if(e.key==='Enter')doJoinBoard();if(e.key==='Escape')setShowJoin(false);},
+              placeholder:'AB12CD',maxLength:6,
+              style:{letterSpacing:'0.3em',fontFamily:'monospace',fontSize:16,fontWeight:700,textTransform:'uppercase',textAlign:'center'}}),
+            joinErr&&React.createElement('p',{style:{color:'var(--color-text-danger)',fontSize:12,marginTop:5}},joinErr)
+          ),
+          React.createElement('button',{className:'primary',onClick:doJoinBoard,style:{fontSize:13,whiteSpace:'nowrap',padding:'7px 18px'}},'Join')
+        )
+      ),
+
+      // New board form
       showNewBoard&&React.createElement('div',{style:{background:BG,border:BD,borderRadius:'var(--border-radius-lg)',padding:'1rem',marginBottom:'1.25rem',display:'flex',gap:8}},
-        React.createElement('input',{autoFocus:true,value:newBoardName,onChange:e=>setNewBoardName(e.target.value),onKeyDown:e=>{if(e.key==='Enter')doCreateBoard();if(e.key==='Escape')setShowNewBoard(false);},placeholder:'Board name...',style:{flex:1}}),
+        React.createElement('input',{autoFocus:true,value:newBoardName,onChange:e=>setNewBoardName(e.target.value),
+          onKeyDown:e=>{if(e.key==='Enter')doCreateBoard();if(e.key==='Escape')setShowNewBoard(false);},placeholder:'Board name...',style:{flex:1}}),
         React.createElement('button',{className:'primary',onClick:doCreateBoard,style:{fontSize:13,whiteSpace:'nowrap'}},'Create'),
         React.createElement('button',{onClick:()=>setShowNewBoard(false),style:{fontSize:13}},'Cancel')
       ),
+
+      // Board cards — flex wrap with DnD + left/right blue-line indicators
       boards.length===0
-        ?React.createElement('div',{style:{textAlign:'center',padding:'3rem',color:T2,border:'1px dashed var(--color-border-secondary)',borderRadius:'var(--border-radius-lg)'}},React.createElement('p',null,'No boards yet. Create your first one!'))
-        :React.createElement('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(180px,1fr))',gap:12}},
+        ?React.createElement('div',{style:{textAlign:'center',padding:'3rem',color:T2,border:'1px dashed var(--color-border-secondary)',borderRadius:'var(--border-radius-lg)'}},
+            React.createElement('p',null,'No boards yet. Create one or join with a code!'))
+        :React.createElement('div',{
+            onDragOver:e=>{if(dragBoardId)e.preventDefault();},
+            onDrop:e=>{e.preventDefault();if(dragBoardId){setDragBoardId(null);setDropBoardT(null);}},
+            style:{display:'flex',flexWrap:'wrap',gap:12}
+          },
           boards.map(b=>{
+            const isOwner=b.uid===user?.id;
+            const isCollab=(b.collaborators||[]).some(c=>c.id===user?.id);
+            const collabCount=(b.collaborators||[]).length;
             const colCount=db.cols.filter(c=>c.boardId===b.id).length;
             const cardCount=db.cards.filter(c=>c.boardId===b.id).length;
-            return React.createElement('div',{key:b.id,onClick:()=>{setBoardId(b.id);setPage('board');},style:{background:BG,border:BD,borderRadius:'var(--border-radius-lg)',padding:'1rem',cursor:'pointer',position:'relative'},
-              onMouseEnter:e=>e.currentTarget.style.borderColor='var(--color-border-primary)',
-              onMouseLeave:e=>e.currentTarget.style.borderColor='var(--color-border-tertiary)'},
-              React.createElement('button',{onClick:e=>doDeleteBoard(b.id,e),title:'Delete board',style:{position:'absolute',top:8,right:8,background:'none',border:'none',fontSize:15,color:T2,padding:'0 4px',lineHeight:1,opacity:0,transition:'opacity 0.15s'},
-                onMouseEnter:e=>{e.stopPropagation();e.currentTarget.style.opacity=1;e.currentTarget.style.color='var(--color-text-danger)';}
-                ,onMouseLeave:e=>{e.currentTarget.style.opacity=0;e.currentTarget.style.color=T2;}},'×'),
-              React.createElement('p',{style:{fontWeight:500,fontSize:14,marginBottom:4}},b.name),
-              React.createElement('p',{style:{fontSize:11,color:T2}},colCount,' columns · ',cardCount,' cards')
+            const isDragging=dragBoardId===b.id;
+            const isTarget=dropBoardT?.bid===b.id&&!isDragging;
+            // Left or right blue shadow line
+            const bShadow=isTarget
+              ?(dropBoardT.side==='left'?'-4px 0 0 0 #378ADD':'4px 0 0 0 #378ADD')
+              :'none';
+            return React.createElement('div',{
+              key:b.id,
+              draggable:true,
+              onDragStart:e=>onBoardDragStart(e,b.id),
+              onDragOver:e=>onBoardDragOver(e,b.id),
+              onDrop:e=>onBoardDrop(e,b.id),
+              onDragEnd:onBoardDragEnd,
+              onClick:()=>{if(!dragBoardId){setBoardId(b.id);setPage('board');}},
+              style:{width:200,background:BG,border:BD,borderRadius:'var(--border-radius-lg)',
+                padding:'1rem',cursor:'pointer',position:'relative',userSelect:'none',
+                opacity:isDragging?0.35:1,boxShadow:bShadow,transition:'box-shadow 0.08s,opacity 0.15s'},
+              onMouseEnter:e=>{if(!isDragging)e.currentTarget.style.borderColor='var(--color-border-primary)';},
+              onMouseLeave:e=>{if(!isDragging)e.currentTarget.style.borderColor='var(--color-border-tertiary)';}
+            },
+              // Delete / Leave button
+              isOwner
+                ?React.createElement('button',{onClick:e=>doDeleteBoard(b.id,e),title:'Delete board',
+                    style:{position:'absolute',top:8,right:8,background:'none',border:'none',fontSize:15,color:T2,padding:'0 4px',lineHeight:1,opacity:0,transition:'opacity 0.15s'},
+                    onMouseEnter:e=>{e.stopPropagation();e.currentTarget.style.opacity=1;e.currentTarget.style.color='var(--color-text-danger)';}
+                    ,onMouseLeave:e=>{e.currentTarget.style.opacity=0;e.currentTarget.style.color=T2;}},'×')
+                :React.createElement('button',{onClick:e=>doLeaveBoard(b.id,e),title:'Leave board',
+                    style:{position:'absolute',top:8,right:8,background:'none',border:'none',fontSize:10,color:T2,padding:'2px 4px',lineHeight:1,opacity:0,transition:'opacity 0.15s'},
+                    onMouseEnter:e=>{e.stopPropagation();e.currentTarget.style.opacity=1;e.currentTarget.style.color='var(--color-text-danger)';}
+                    ,onMouseLeave:e=>{e.currentTarget.style.opacity=0;e.currentTarget.style.color=T2;}},'Leave'),
+              // Drag handle
+              React.createElement('span',{style:{position:'absolute',top:10,left:10,fontSize:10,color:T2,opacity:0.3,letterSpacing:'-1px',pointerEvents:'none'}},'⠿⠿'),
+              React.createElement('p',{style:{fontWeight:500,fontSize:14,marginBottom:4,paddingLeft:14,paddingRight:18,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},b.name),
+              React.createElement('p',{style:{fontSize:11,color:T2,marginBottom:6}},colCount,' cols · ',cardCount,' cards'),
+              React.createElement('div',{style:{display:'flex',gap:4,flexWrap:'wrap'}},
+                isCollab&&React.createElement('span',{style:{fontSize:10,background:'rgba(55,138,221,0.1)',color:'#378ADD',borderRadius:10,padding:'1px 7px',fontWeight:500}},'Joined'),
+                isOwner&&collabCount>0&&React.createElement('span',{style:{fontSize:10,background:BG3,color:T2,borderRadius:10,padding:'1px 7px'}},'👥 '+collabCount)
+              )
             );
           })
-        )
-    )
+        ),
+      // Drag hint
+      boards.length>1&&React.createElement('p',{style:{fontSize:11,color:T2,marginTop:12,opacity:0.6}},'Drag boards to reorder')
+    ),
+    inboxPanel
   );
 
-  // ---- BOARD ----
+  // ── BOARD ─────────────────────────────────────────────────────────────────
   const cols=getCols(boardId);
+  const isBoardOwner=currentBoard?.uid===user?.id;
+  const myBoardCollab=(currentBoard?.collaborators||[]).find(c=>c.id===user?.id);
+  const isAdmin=myBoardCollab?.role==='admin';
+  const isViewer=!isBoardOwner&&myBoardCollab?.role==='viewer';
+  const canEdit=isBoardOwner||isAdmin;
+
   return React.createElement('div',{style:{position:'relative',minHeight:'100vh',background:BG3,display:'flex',flexDirection:'column',overflow:'hidden'}},
     React.createElement('h2',{className:'sr-only'},'Kanban board: '+(currentBoard?.name||'')),
     React.createElement('nav',{style:{background:BG,borderBottom:BD,padding:'0 1.25rem',height:50,display:'flex',alignItems:'center',gap:12,flexShrink:0}},
-      React.createElement('button',{onClick:()=>setPage('home'),style:{display:'flex',alignItems:'center',gap:7,border:'none',background:'none',padding:'3px 6px',borderRadius:'var(--border-radius-md)',color:T1,fontSize:13},
+      React.createElement('button',{onClick:()=>setPage('home'),
+        style:{display:'flex',alignItems:'center',gap:7,border:'none',background:'none',padding:'3px 6px',borderRadius:'var(--border-radius-md)',color:T1,fontSize:13},
         onMouseEnter:e=>e.currentTarget.style.background=BG2,onMouseLeave:e=>e.currentTarget.style.background='none'},
-        React.createElement(Logo,{size:16}),
-        React.createElement('span',null,'Boards')
+        React.createElement(Logo,{size:16}),React.createElement('span',null,'Boards')
       ),
       React.createElement('span',{style:{color:T2,fontSize:13}},'›'),
       editingBoardName
@@ -478,69 +844,103 @@ function App(){
             onBlur:()=>doRenameBoard(boardId,editBoardNameVal||currentBoard?.name),
             onKeyDown:e=>{if(e.key==='Enter')doRenameBoard(boardId,editBoardNameVal||currentBoard?.name);if(e.key==='Escape')setEditingBoardName(false);},
             style:{fontWeight:500,fontSize:14,border:'none',borderBottom:'1px solid var(--color-border-primary)',background:'transparent',outline:'none',color:T1,padding:'1px 2px',maxWidth:200}})
-        :React.createElement('span',{style:{fontWeight:500,fontSize:14,cursor:'text'},title:'Click to rename',
-            onClick:()=>{setEditBoardNameVal(currentBoard?.name||'');setEditingBoardName(true);}},currentBoard?.name)
+        :React.createElement('span',{style:{fontWeight:500,fontSize:14,cursor:isBoardOwner?'text':'default'},
+            title:isBoardOwner?'Click to rename':'',
+            onClick:()=>{if(isBoardOwner){setEditBoardNameVal(currentBoard?.name||'');setEditingBoardName(true);}}},
+            currentBoard?.name),
+      isViewer&&React.createElement('span',{style:{fontSize:10,fontWeight:500,padding:'2px 8px',borderRadius:10,background:BG3,color:T2,border:BD,marginLeft:4}},'View only'),
+      React.createElement('div',{style:{marginLeft:'auto',display:'flex',alignItems:'center',gap:8}},
+        // Share button
+        React.createElement('button',{onClick:()=>setShowShare(true),
+          style:{display:'flex',alignItems:'center',gap:5,fontSize:12,padding:'4px 10px',border:BDS,borderRadius:'var(--border-radius-md)',color:T2}},
+          '🔗 Share',
+          (currentBoard?.collaborators||[]).length>0&&React.createElement('span',{style:{background:'rgba(55,138,221,0.15)',color:'#378ADD',borderRadius:10,padding:'0 5px',fontSize:10,fontWeight:600,lineHeight:'16px'}},(currentBoard.collaborators.length))
+        ),
+        inboxBtn,
+        React.createElement('span',{style:{fontSize:12,color:T2}},user?.n),
+        React.createElement('button',{onClick:()=>{setUser(null);svSess(null);setPage('auth');setShowInbox(false);},style:{fontSize:12,color:T2,border:'none',background:'none',padding:0}},'Sign out')
+      )
     ),
+
     React.createElement('div',{style:{display:'flex',gap:10,padding:'12px',overflowX:'auto',flex:1,alignItems:'flex-start'}},
       cols.map(col=>{
         const cards=getCards(col.id,boardId);
-        const isColTarget=dropColT===col.id&&dragColId!==col.id;
+        const isDropLeft=dropColT?.colId===col.id&&dropColT?.side==='left'&&dragColId!==col.id;
+        const isDropRight=dropColT?.colId===col.id&&dropColT?.side==='right'&&dragColId!==col.id;
         const isDraggingCol=dragColId===col.id;
-        return React.createElement('div',{
-          key:col.id,'data-col-id':col.id,
+        const indicatorStyle={width:3,background:'#378ADD',borderRadius:2,alignSelf:'stretch',flexShrink:0,minHeight:40};
+        return React.createElement(React.Fragment,{key:col.id},
+          isDropLeft&&React.createElement('div',{style:indicatorStyle}),
+          React.createElement('div',{
+          'data-col-id':col.id,
           onDragOver:e=>onColDragOver(e,col.id),
           onDrop:e=>onColDrop(e,col.id),
           style:{width:260,flexShrink:0,background:BG2,borderRadius:'var(--border-radius-lg)',
-            border:isColTarget?'2px solid #378ADD':BD,
-            opacity:isDraggingCol?0.4:1,display:'flex',flexDirection:'column',maxHeight:'calc(100vh - 74px)'}
-          },
+            border:BD,
+            opacity:isDraggingCol?0.4:1,display:'flex',flexDirection:'column',maxHeight:'calc(100vh - 74px)'}},
           React.createElement('div',{style:{padding:'9px 10px 7px',display:'flex',alignItems:'center',gap:6,userSelect:'none',flexShrink:0}},
-            React.createElement('span',{
-              draggable:true,
-              onDragStart:e=>onColDragStart(e,col.id),
-              onDragEnd:endDrag,
+            canEdit&&React.createElement('span',{draggable:true,onDragStart:e=>onColDragStart(e,col.id),onDragEnd:endDrag,
               title:'Drag to reorder column',
-              style:{cursor:'grab',color:T2,fontSize:14,lineHeight:1,flexShrink:0,padding:'1px 2px',opacity:0.55,letterSpacing:'-1px'}
-            },'⠿⠿'),
-            editColId===col.id
+              style:{cursor:'grab',color:T2,fontSize:14,lineHeight:1,flexShrink:0,padding:'1px 2px',opacity:0.55,letterSpacing:'-1px'}},'⠿⠿'),
+            editColId===col.id&&canEdit
               ?React.createElement('input',{autoFocus:true,value:editColTitle,onChange:e=>setEditColTitle(e.target.value),
                   onBlur:()=>doRenameCol(col.id,editColTitle||col.title),
                   onKeyDown:e=>{if(e.key==='Enter')doRenameCol(col.id,editColTitle||col.title);if(e.key==='Escape')setEditColId(null);},
                   onClick:e=>e.stopPropagation(),
                   style:{flex:1,fontWeight:500,fontSize:13,border:'none',borderBottom:'1px solid var(--color-border-primary)',background:'transparent',outline:'none',color:T1,padding:'1px 0'}})
-              :React.createElement('span',{style:{flex:1,fontWeight:500,fontSize:13,color:T1,cursor:'text'},title:'Double-click to rename',
-                  onDoubleClick:e=>{e.stopPropagation();setEditColTitle(col.title);setEditColId(col.id);}},col.title),
+              :React.createElement('span',{style:{flex:1,fontWeight:500,fontSize:13,color:T1,cursor:canEdit?'text':'default'},title:canEdit?'Double-click to rename':'',
+                  onDoubleClick:e=>{if(!canEdit)return;e.stopPropagation();setEditColTitle(col.title);setEditColId(col.id);}},col.title),
             React.createElement('span',{style:{fontSize:11,color:T2,background:BG,border:BD,borderRadius:10,padding:'1px 6px'}},cards.length),
-            React.createElement('button',{onClick:()=>doDeleteCol(col.id),title:'Delete column',style:{background:'none',border:'none',fontSize:16,color:T2,padding:'0 3px',lineHeight:1},
+            canEdit&&React.createElement('button',{onClick:()=>doDeleteCol(col.id),title:'Delete column',
+              style:{background:'none',border:'none',fontSize:16,color:T2,padding:'0 3px',lineHeight:1},
               onMouseEnter:e=>e.currentTarget.style.color=T1,onMouseLeave:e=>e.currentTarget.style.color=T2},'×')
           ),
-          React.createElement('div',{onDragOver:e=>onColBodyOver(e,col.id),onDrop:e=>onColBodyDrop(e,col.id),style:{padding:'0 7px',overflowY:'auto',flex:1,minHeight:8}},
+          React.createElement('div',{onDragOver:e=>onColBodyOver(e,col.id),onDrop:e=>onColBodyDrop(e,col.id),
+            style:{padding:'0 7px',overflowY:'auto',flex:1,minHeight:8}},
             cards.map((card)=>{
               const isDragging=dragCId===card.id;
               const isDropBefore=dropT?.colId===col.id&&dropT?.cardId===card.id&&dropT?.top;
               const isDropAfter=dropT?.colId===col.id&&dropT?.cardId===card.id&&!dropT?.top;
+              const cl=card.checklist||[];
+              const clDone=cl.filter(i=>i.done).length;
+              const clPct=cl.length>0?Math.round(clDone/cl.length*100):0;
+              const dc=getDueStyle(card.due);
               return React.createElement('div',{key:card.id},
                 isDropBefore&&React.createElement('div',{style:{height:3,background:'#378ADD',borderRadius:2,margin:'2px 4px'}}),
                 React.createElement('div',{
-                  draggable:true,
-                  'data-card-id':card.id,
-                  onDragStart:e=>onCardDragStart(e,card.id,col.id),
-                  onDragOver:e=>onCardDragOver(e,col.id,card.id),
-                  onDrop:e=>onCardDrop(e,col.id,card.id),
-                  onDragEnd:endDrag,
-                  onTouchStart:e=>onCardTouchStart(e,card.id,col.id),
-                  onTouchMove:onCardTouchMove,
-                  onTouchEnd:onCardTouchEnd,
+                  draggable:canEdit,'data-card-id':card.id,
+                  onDragStart:canEdit?e=>onCardDragStart(e,card.id,col.id):undefined,
+                  onDragOver:canEdit?e=>onCardDragOver(e,col.id,card.id):undefined,
+                  onDrop:canEdit?e=>onCardDrop(e,col.id,card.id):undefined,
+                  onDragEnd:canEdit?endDrag:undefined,
+                  onTouchStart:canEdit?e=>onCardTouchStart(e,card.id,col.id):undefined,
+                  onTouchMove:canEdit?onCardTouchMove:undefined,
+                  onTouchEnd:canEdit?onCardTouchEnd:undefined,
                   onClick:()=>setModalCard(card.id),
-                  style:{background:BG,border:isDragging?'1px solid #378ADD':BD,borderRadius:'var(--border-radius-md)',padding:'9px 10px',marginBottom:5,cursor:'grab',opacity:isDragging?0.35:1,userSelect:'none'},
+                  style:{background:BG,border:isDragging?'1px solid #378ADD':BD,borderRadius:'var(--border-radius-md)',
+                    marginBottom:5,cursor:'grab',opacity:isDragging?0.35:1,userSelect:'none',overflow:'hidden'},
                   onMouseEnter:e=>{if(!isDragging)e.currentTarget.style.borderColor='var(--color-border-primary)';},
                   onMouseLeave:e=>{if(!isDragging)e.currentTarget.style.borderColor='var(--color-border-tertiary)';}
                 },
-                  (card.labels||[]).length>0&&React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:3,marginBottom:5}},
-                    card.labels.map(lk=>{const l=LABELS.find(x=>x.k===lk);return l?React.createElement('span',{key:lk,style:{fontSize:10,fontWeight:500,padding:'1px 6px',borderRadius:10,background:l.bg,color:l.fg}},l.name):null;})
-                  ),
-                  React.createElement('p',{style:{margin:0,fontSize:12,color:T1,lineHeight:1.45}},card.title),
-                  card.due&&React.createElement('p',{style:{margin:'5px 0 0',fontSize:11,color:T2}},'due '+card.due)
+                  card.cover&&React.createElement('div',{style:{height:5,background:card.cover}}),
+                  React.createElement('div',{style:{padding:'8px 10px'}},
+                    (card.labels||[]).length>0&&React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:3,marginBottom:5}},
+                      card.labels.map(lk=>{const l=LABELS.find(x=>x.k===lk);return l?React.createElement('span',{key:lk,style:{fontSize:10,fontWeight:500,padding:'1px 6px',borderRadius:10,background:l.bg,color:l.fg}},l.name):null;})
+                    ),
+                    React.createElement('p',{style:{margin:0,fontSize:12,color:T1,lineHeight:1.45}},card.title),
+                    cl.length>0&&React.createElement('div',{style:{marginTop:6}},
+                      React.createElement('div',{style:{display:'flex',justifyContent:'space-between',marginBottom:2}},
+                        React.createElement('span',{style:{fontSize:10,color:clPct===100?'#22c55e':T2}},clDone+'/'+cl.length+(clPct===100?' ✓':''))
+                      ),
+                      React.createElement('div',{style:{height:3,background:'var(--color-border-tertiary)',borderRadius:2,overflow:'hidden'}},
+                        React.createElement('div',{style:{height:'100%',width:clPct+'%',background:clPct===100?'#22c55e':'#378ADD',borderRadius:2}})
+                      )
+                    ),
+                    (card.due||card.assignee)&&React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginTop:6,gap:4}},
+                      card.due&&React.createElement('span',{style:{fontSize:11,color:dc?dc.fg:T2,background:dc?dc.bg:'transparent',padding:dc?'1px 5px':'0',borderRadius:4,fontWeight:dc?500:400,whiteSpace:'nowrap'}},(dc?dc.label+' · ':'')+card.due),
+                      card.assignee&&React.createElement('span',{style:{fontSize:10,color:T2,background:'var(--color-border-tertiary)',borderRadius:10,padding:'1px 7px',whiteSpace:'nowrap',maxWidth:80,overflow:'hidden',textOverflow:'ellipsis'}},card.assignee)
+                    )
+                  )
                 ),
                 isDropAfter&&React.createElement('div',{style:{height:3,background:'#378ADD',borderRadius:2,margin:'2px 4px'}})
               );
@@ -548,35 +948,54 @@ function App(){
             dropT?.colId===col.id&&dropT?.cardId===null&&React.createElement('div',{style:{height:3,background:'#378ADD',borderRadius:2,margin:'2px 4px'}})
           ),
           React.createElement('div',{style:{padding:'4px 7px 8px',flexShrink:0}},
+            !canEdit?null:
             addCardCol===col.id
               ?React.createElement('div',{style:{display:'flex',flexDirection:'column',gap:6}},
-                React.createElement('textarea',{autoFocus:true,value:newCardTitle,onChange:e=>setNewCardTitle(e.target.value),onKeyDown:e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();doAddCard(col.id);}if(e.key==='Escape')setAddCardCol(null);},placeholder:'Card title...',rows:2,style:{resize:'none',fontSize:12}}),
-                React.createElement('div',{style:{display:'flex',gap:5}},
-                  React.createElement('button',{className:'primary',onClick:()=>doAddCard(col.id),style:{flex:1,padding:'5px',fontSize:12}},'Add'),
-                  React.createElement('button',{onClick:()=>setAddCardCol(null),style:{padding:'5px 9px',fontSize:12,color:T2}},'✕')
+                  React.createElement('textarea',{autoFocus:true,value:newCardTitle,onChange:e=>setNewCardTitle(e.target.value),
+                    onKeyDown:e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();doAddCard(col.id);}if(e.key==='Escape')setAddCardCol(null);},
+                    placeholder:'Card title...',rows:2,style:{resize:'none',fontSize:12}}),
+                  React.createElement('div',{style:{display:'flex',gap:5}},
+                    React.createElement('button',{className:'primary',onClick:()=>doAddCard(col.id),style:{flex:1,padding:'5px',fontSize:12}},'Add'),
+                    React.createElement('button',{onClick:()=>setAddCardCol(null),style:{padding:'5px 9px',fontSize:12,color:T2}},'✕')
+                  )
                 )
-              )
-              :React.createElement('button',{onClick:()=>{setAddCardCol(col.id);setNewCardTitle('');},style:{width:'100%',textAlign:'left',padding:'5px 8px',background:'none',border:'none',color:T2,fontSize:12,borderRadius:'var(--border-radius-md)'},
-                onMouseEnter:e=>e.currentTarget.style.background=BG,onMouseLeave:e=>e.currentTarget.style.background='none'},'+ Add a card')
+              :React.createElement('button',{onClick:()=>{setAddCardCol(col.id);setNewCardTitle('');},
+                  style:{width:'100%',textAlign:'left',padding:'5px 8px',background:'none',border:'none',color:T2,fontSize:12,borderRadius:'var(--border-radius-md)'},
+                  onMouseEnter:e=>e.currentTarget.style.background=BG,onMouseLeave:e=>e.currentTarget.style.background='none'},'+ Add a card')
           )
+          ),
+          isDropRight&&React.createElement('div',{style:indicatorStyle})
         );
       }),
-      React.createElement('div',{style:{width:260,flexShrink:0}},
+      canEdit&&React.createElement('div',{style:{width:260,flexShrink:0}},
         addColOpen
           ?React.createElement('div',{style:{background:BG2,border:BD,borderRadius:'var(--border-radius-lg)',padding:'10px'}},
-            React.createElement('input',{autoFocus:true,value:newColName,onChange:e=>setNewColName(e.target.value),onKeyDown:e=>{if(e.key==='Enter')doAddCol();if(e.key==='Escape')setAddColOpen(false);},placeholder:'Column name...',style:{marginBottom:8}}),
-            React.createElement('div',{style:{display:'flex',gap:6}},
-              React.createElement('button',{className:'primary',onClick:doAddCol,style:{flex:1,padding:'6px',fontSize:12}},'Add column'),
-              React.createElement('button',{onClick:()=>setAddColOpen(false),style:{padding:'6px 9px',fontSize:12,color:T2}},'✕')
+              React.createElement('input',{autoFocus:true,value:newColName,onChange:e=>setNewColName(e.target.value),
+                onKeyDown:e=>{if(e.key==='Enter')doAddCol();if(e.key==='Escape')setAddColOpen(false);},placeholder:'Column name...',style:{marginBottom:8}}),
+              React.createElement('div',{style:{display:'flex',gap:6}},
+                React.createElement('button',{className:'primary',onClick:doAddCol,style:{flex:1,padding:'6px',fontSize:12}},'Add column'),
+                React.createElement('button',{onClick:()=>setAddColOpen(false),style:{padding:'6px 9px',fontSize:12,color:T2}},'✕')
+              )
             )
-          )
-          :React.createElement('button',{onClick:()=>setAddColOpen(true),style:{width:'100%',padding:'9px 10px',background:'rgba(128,128,128,0.06)',border:'1px dashed var(--color-border-secondary)',borderRadius:'var(--border-radius-lg)',color:T2,fontSize:13,textAlign:'left'}},'+ Add column')
+          :React.createElement('button',{onClick:()=>setAddColOpen(true),
+              style:{width:'100%',padding:'9px 10px',background:'rgba(128,128,128,0.06)',border:'1px dashed var(--color-border-secondary)',borderRadius:'var(--border-radius-lg)',color:T2,fontSize:13,textAlign:'left'}},'+ Add column')
       )
     ),
+
+    // Card modal
     currentMC&&React.createElement('div',{
       onClick:e=>{if(e.target===e.currentTarget)setModalCard(null);},
-      style:{position:'absolute',inset:0,background:'rgba(0,0,0,0.45)',display:'flex',alignItems:'flex-start',justifyContent:'center',padding:'3rem 1rem 2rem',zIndex:50,overflowY:'auto'}
-    },React.createElement(CardModal,{card:currentMC,patchCard,deleteCard,onClose:()=>setModalCard(null)}))
+      style:{position:'absolute',inset:0,background:'rgba(0,0,0,0.45)',display:'flex',alignItems:'flex-start',
+        justifyContent:'center',padding:'3rem 1rem 2rem',zIndex:50,overflowY:'auto'}
+    },React.createElement(CardModal,{card:currentMC,patchCard,deleteCard,onClose:()=>setModalCard(null),canEdit})),
+
+    // Share modal
+    showShare&&currentBoard&&React.createElement(ShareModal,{
+      board:currentBoard,allUsers:db.users,currentUser:user,
+      onClose:()=>setShowShare(false),onRemoveCollab:doRemoveCollab,onSetCollabRole:doSetCollabRole
+    }),
+
+    inboxPanel
   );
 }
 ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
