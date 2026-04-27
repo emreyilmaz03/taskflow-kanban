@@ -1,5 +1,8 @@
 
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <style>
+html,body{overflow-x:hidden}
+
 :root{
   --font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
   --border-radius-md:6px;
@@ -49,6 +52,7 @@ button.danger:hover{opacity:0.85}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script>
 const {useState,useRef,useCallback,useEffect}=React;
+const useIsMobile=()=>{const[m,setM]=useState(()=>window.innerWidth<640);useEffect(()=>{const fn=()=>setM(window.innerWidth<640);window.addEventListener('resize',fn);return()=>window.removeEventListener('resize',fn);},[]);return m;};
 const SK='tf_v5';
 const SSK='tf_sess';
 
@@ -165,7 +169,7 @@ function SL({txt,noMb}){
 }
 
 // ─── Card Modal ───────────────────────────────────────────────────────────────
-function CardModal({card,patchCard,deleteCard,onClose,canEdit}){
+function CardModal({card,patchCard,deleteCard,onClose,canEdit,isMobile}){
   const[title,setTitle]=useState(card.title);
   const[desc,setDesc]=useState(card.desc||'');
   const[due,setDue]=useState(card.due||'');
@@ -194,8 +198,11 @@ function CardModal({card,patchCard,deleteCard,onClose,canEdit}){
   const act=card.activity||[];
 
   return React.createElement('div',{
-    style:{background:BG,borderRadius:'var(--border-radius-lg)',border:BDS,width:'100%',maxWidth:520,
-      flexShrink:0,overflow:'hidden',maxHeight:'calc(100vh - 5rem)',display:'flex',flexDirection:'column'},
+    style:{background:BG,borderRadius:isMobile?'var(--border-radius-lg) var(--border-radius-lg) 0 0':'var(--border-radius-lg)',
+      border:BDS,width:'100%',maxWidth:isMobile?'100%':520,
+      flexShrink:0,overflow:'hidden',
+      maxHeight:isMobile?'92vh':'calc(100vh - 5rem)',
+      display:'flex',flexDirection:'column'},
     onClick:e=>e.stopPropagation()
   },
     cover&&React.createElement('div',{style:{height:7,background:cover,flexShrink:0}}),
@@ -418,6 +425,7 @@ function ShareModal({board,allUsers,currentUser,onClose,onRemoveCollab,onSetColl
 
 // ─── App ──────────────────────────────────────────────────────────────────────
 function App(){
+  const isMobile=useIsMobile();
   const[db,setDB]=useState(()=>{const d=ld();return d||{users:[],boards:[],cols:[],cards:[],inbox:{}};});
   const initUser=()=>{const d=ld();const sid=ldSess();if(d&&sid){const u=d.users.find(u=>u.id===sid);if(u)return u;}return null;};
   const[user,setUser]=useState(initUser);
@@ -653,7 +661,7 @@ function App(){
   const inboxPending=inboxItems.filter(i=>!i.done).length;
 
   const inboxPanel=showInbox&&React.createElement('div',{
-    style:{position:'fixed',top:0,right:0,bottom:0,width:300,background:BG,borderLeft:BDS,zIndex:200,display:'flex',flexDirection:'column',boxShadow:'-8px 0 24px rgba(0,0,0,0.1)'}
+    style:{position:'fixed',top:0,right:0,bottom:0,width:isMobile?'100vw':300,background:BG,borderLeft:isMobile?'none':BDS,zIndex:200,display:'flex',flexDirection:'column',boxShadow:'-8px 0 24px rgba(0,0,0,0.1)'}
   },
     React.createElement('div',{style:{padding:'12px 14px',borderBottom:BD,display:'flex',alignItems:'center',gap:8,flexShrink:0}},
       React.createElement('span',{style:{fontSize:15}},'📥'),
@@ -718,12 +726,12 @@ function App(){
   // ── HOME ──────────────────────────────────────────────────────────────────
   const boards=myBoards();
   if(page==='home')return React.createElement('div',{style:{minHeight:'100vh',background:BG3}},
-    React.createElement('nav',{style:{background:BG,borderBottom:BD,padding:'0 1.25rem',height:50,display:'flex',alignItems:'center',justifyContent:'space-between'}},
+    React.createElement('nav',{style:{background:BG,borderBottom:BD,padding:'0 '+(isMobile?'0.75rem':'1.25rem'),height:50,display:'flex',alignItems:'center',justifyContent:'space-between'}},
       React.createElement('div',{style:{display:'flex',alignItems:'center',gap:8}},React.createElement(Logo),React.createElement('span',{style:{fontWeight:500,fontSize:14}},'TaskFlow')),
-      React.createElement('div',{style:{display:'flex',alignItems:'center',gap:10}},
+      React.createElement('div',{style:{display:'flex',alignItems:'center',gap:isMobile?4:10}},
         inboxBtn,
-        React.createElement('span',{style:{fontSize:12,color:T2}},user?.n),
-        React.createElement('button',{onClick:()=>{setUser(null);svSess(null);setPage('auth');setShowInbox(false);},style:{fontSize:12,color:T2,border:'none',background:'none',padding:0}},'Sign out')
+        !isMobile&&React.createElement('span',{style:{fontSize:12,color:T2}},user?.n),
+        React.createElement('button',{onClick:()=>{setUser(null);svSess(null);setPage('auth');setShowInbox(false);},style:{fontSize:12,color:T2,border:'none',background:'none',padding:0}},isMobile?'⎋':'Sign out')
       )
     ),
     React.createElement('div',{style:{padding:'2rem 1.25rem',maxWidth:900,margin:'0 auto'}},
@@ -832,7 +840,7 @@ function App(){
 
   return React.createElement('div',{style:{position:'relative',minHeight:'100vh',background:BG3,display:'flex',flexDirection:'column',overflow:'hidden'}},
     React.createElement('h2',{className:'sr-only'},'Kanban board: '+(currentBoard?.name||'')),
-    React.createElement('nav',{style:{background:BG,borderBottom:BD,padding:'0 1.25rem',height:50,display:'flex',alignItems:'center',gap:12,flexShrink:0}},
+    React.createElement('nav',{style:{background:BG,borderBottom:BD,padding:'0 '+(isMobile?'0.75rem':'1.25rem'),height:50,display:'flex',alignItems:'center',gap:isMobile?6:12,flexShrink:0}},
       React.createElement('button',{onClick:()=>setPage('home'),
         style:{display:'flex',alignItems:'center',gap:7,border:'none',background:'none',padding:'3px 6px',borderRadius:'var(--border-radius-md)',color:T1,fontSize:13},
         onMouseEnter:e=>e.currentTarget.style.background=BG2,onMouseLeave:e=>e.currentTarget.style.background='none'},
@@ -849,20 +857,21 @@ function App(){
             onClick:()=>{if(isBoardOwner){setEditBoardNameVal(currentBoard?.name||'');setEditingBoardName(true);}}},
             currentBoard?.name),
       isViewer&&React.createElement('span',{style:{fontSize:10,fontWeight:500,padding:'2px 8px',borderRadius:10,background:BG3,color:T2,border:BD,marginLeft:4}},'View only'),
-      React.createElement('div',{style:{marginLeft:'auto',display:'flex',alignItems:'center',gap:8}},
+      React.createElement('div',{style:{marginLeft:'auto',display:'flex',alignItems:'center',gap:isMobile?4:8}},
         // Share button
         React.createElement('button',{onClick:()=>setShowShare(true),
-          style:{display:'flex',alignItems:'center',gap:5,fontSize:12,padding:'4px 10px',border:BDS,borderRadius:'var(--border-radius-md)',color:T2}},
-          '🔗 Share',
+          style:{display:'flex',alignItems:'center',gap:5,fontSize:12,padding:'4px '+(isMobile?'8px':'10px'),border:BDS,borderRadius:'var(--border-radius-md)',color:T2}},
+          '🔗',!isMobile&&' Share',
           (currentBoard?.collaborators||[]).length>0&&React.createElement('span',{style:{background:'rgba(55,138,221,0.15)',color:'#378ADD',borderRadius:10,padding:'0 5px',fontSize:10,fontWeight:600,lineHeight:'16px'}},(currentBoard.collaborators.length))
         ),
         inboxBtn,
-        React.createElement('span',{style:{fontSize:12,color:T2}},user?.n),
-        React.createElement('button',{onClick:()=>{setUser(null);svSess(null);setPage('auth');setShowInbox(false);},style:{fontSize:12,color:T2,border:'none',background:'none',padding:0}},'Sign out')
+        !isMobile&&React.createElement('span',{style:{fontSize:12,color:T2}},user?.n),
+        React.createElement('button',{onClick:()=>{setUser(null);svSess(null);setPage('auth');setShowInbox(false);},style:{fontSize:12,color:T2,border:'none',background:'none',padding:isMobile?'4px':'0'}},isMobile?'⎋':'Sign out')
       )
     ),
 
-    React.createElement('div',{style:{display:'flex',gap:10,padding:'12px',overflowX:'auto',flex:1,alignItems:'flex-start'}},
+    React.createElement('div',{style:{display:'flex',gap:isMobile?8:10,padding:isMobile?'8px':'12px',overflowX:'auto',flex:1,alignItems:'flex-start',
+      scrollSnapType:isMobile?'x mandatory':'none',WebkitOverflowScrolling:'touch'}},
       cols.map(col=>{
         const cards=getCards(col.id,boardId);
         const isDropLeft=dropColT?.colId===col.id&&dropColT?.side==='left'&&dragColId!==col.id;
@@ -875,9 +884,9 @@ function App(){
           'data-col-id':col.id,
           onDragOver:e=>onColDragOver(e,col.id),
           onDrop:e=>onColDrop(e,col.id),
-          style:{width:260,flexShrink:0,background:BG2,borderRadius:'var(--border-radius-lg)',
-            border:BD,
-            opacity:isDraggingCol?0.4:1,display:'flex',flexDirection:'column',maxHeight:'calc(100vh - 74px)'}},
+          style:{width:isMobile?'calc(100vw - 1.5rem)':260,flexShrink:0,background:BG2,borderRadius:'var(--border-radius-lg)',
+            border:BD,scrollSnapAlign:isMobile?'start':'none',
+            opacity:isDraggingCol?0.4:1,display:'flex',flexDirection:'column',maxHeight:isMobile?'calc(100vh - 110px)':'calc(100vh - 74px)'}},
           React.createElement('div',{style:{padding:'9px 10px 7px',display:'flex',alignItems:'center',gap:6,userSelect:'none',flexShrink:0}},
             canEdit&&React.createElement('span',{draggable:true,onDragStart:e=>onColDragStart(e,col.id),onDragEnd:endDrag,
               title:'Drag to reorder column',
@@ -967,7 +976,7 @@ function App(){
           isDropRight&&React.createElement('div',{style:indicatorStyle})
         );
       }),
-      canEdit&&React.createElement('div',{style:{width:260,flexShrink:0}},
+      canEdit&&React.createElement('div',{style:{width:isMobile?'calc(100vw - 1.5rem)':260,flexShrink:0}},
         addColOpen
           ?React.createElement('div',{style:{background:BG2,border:BD,borderRadius:'var(--border-radius-lg)',padding:'10px'}},
               React.createElement('input',{autoFocus:true,value:newColName,onChange:e=>setNewColName(e.target.value),
@@ -985,9 +994,12 @@ function App(){
     // Card modal
     currentMC&&React.createElement('div',{
       onClick:e=>{if(e.target===e.currentTarget)setModalCard(null);},
-      style:{position:'absolute',inset:0,background:'rgba(0,0,0,0.45)',display:'flex',alignItems:'flex-start',
-        justifyContent:'center',padding:'3rem 1rem 2rem',zIndex:50,overflowY:'auto'}
-    },React.createElement(CardModal,{card:currentMC,patchCard,deleteCard,onClose:()=>setModalCard(null),canEdit})),
+      style:{position:'fixed',inset:0,background:'rgba(0,0,0,0.45)',display:'flex',
+        alignItems:isMobile?'flex-end':'flex-start',
+        justifyContent:'center',
+        padding:isMobile?'0':'3rem 1rem 2rem',
+        zIndex:50,overflowY:isMobile?'hidden':'auto'}
+    },React.createElement(CardModal,{card:currentMC,patchCard,deleteCard,onClose:()=>setModalCard(null),canEdit,isMobile})),
 
     // Share modal
     showShare&&currentBoard&&React.createElement(ShareModal,{
