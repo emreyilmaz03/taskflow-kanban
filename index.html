@@ -1068,13 +1068,26 @@ function App(){
     ),
 
     React.createElement('div',{ref:colsScrollRef,style:{display:'flex',gap:isMobile?8:10,padding:isMobile?'8px':'12px',overflowX:'auto',overflowY:'hidden',flex:1,minHeight:0,alignItems:'flex-start',
-      overscrollBehavior:'contain',WebkitOverflowScrolling:'touch',touchAction:'pan-x pan-y'}},
+      overscrollBehaviorX:'contain',overscrollBehaviorY:'auto',WebkitOverflowScrolling:'touch',touchAction:'pan-x'}},
       cols.map(col=>{
         const cards=getCards(col.id,boardId);
         const isDropLeft=dropColT?.colId===col.id&&dropColT?.side==='left'&&dragColId!==col.id;
         const isDropRight=dropColT?.colId===col.id&&dropColT?.side==='right'&&dragColId!==col.id;
         const isDraggingCol=dragColId===col.id;
         const indicatorStyle={width:3,background:'#378ADD',borderRadius:2,alignSelf:'stretch',flexShrink:0,minHeight:40};
+
+        // Mobile: move column left/right by swapping positions
+        const moveCol=(dir)=>{
+          mut(d=>{
+            const sorted=d.cols.filter(c=>c.boardId===boardId).sort((a,b)=>a.pos-b.pos);
+            const idx=sorted.findIndex(c=>c.id===col.id);
+            const swapIdx=idx+dir;
+            if(swapIdx<0||swapIdx>=sorted.length)return d;
+            const aPos=sorted[idx].pos,bPos=sorted[swapIdx].pos;
+            return{...d,cols:d.cols.map(c=>c.id===sorted[idx].id?{...c,pos:bPos}:c.id===sorted[swapIdx].id?{...c,pos:aPos}:c)};
+          });
+        };
+
         return React.createElement(React.Fragment,{key:col.id},
           isDropLeft&&React.createElement('div',{style:indicatorStyle}),
           React.createElement('div',{
@@ -1085,12 +1098,19 @@ function App(){
             border:BD,scrollSnapAlign:isMobile?'start':'none',
             opacity:isDraggingCol?0.4:1,display:'flex',flexDirection:'column',maxHeight:isMobile?'calc(100vh - 110px)':'calc(100vh - 74px)'}},
           React.createElement('div',{style:{padding:'9px 10px 7px',display:'flex',alignItems:'center',gap:6,userSelect:'none',flexShrink:0}},
-            canEdit&&React.createElement('span',{draggable:!isMobile,onDragStart:!isMobile?e=>onColDragStart(e,col.id):undefined,onDragEnd:!isMobile?endDrag:undefined,
-              onTouchStart:isMobile?e=>startTouchItemDrag(e,'col',col.id):undefined,
-              onTouchMove:isMobile?onTouchItemMove:undefined,
-              onTouchEnd:isMobile?onTouchItemEnd:undefined,
-              title:'Drag to reorder column',
-              style:{cursor:'grab',color:T2,fontSize:14,lineHeight:1,flexShrink:0,padding:'8px 10px',margin:'-8px -10px',opacity:0.55,letterSpacing:'-1px',touchAction:'manipulation'}},'⠿⠿'),
+            // Desktop: drag handle | Mobile: ← → buttons
+            isMobile
+              ?(canEdit&&React.createElement('div',{style:{display:'flex',gap:2,flexShrink:0}},
+                  React.createElement('button',{onClick:()=>moveCol(-1),
+                    style:{border:'none',background:'none',color:T2,fontSize:14,padding:'2px 5px',lineHeight:1,borderRadius:4},
+                    onMouseEnter:e=>e.currentTarget.style.color=T1,onMouseLeave:e=>e.currentTarget.style.color=T2},'←'),
+                  React.createElement('button',{onClick:()=>moveCol(1),
+                    style:{border:'none',background:'none',color:T2,fontSize:14,padding:'2px 5px',lineHeight:1,borderRadius:4},
+                    onMouseEnter:e=>e.currentTarget.style.color=T1,onMouseLeave:e=>e.currentTarget.style.color=T2},'→')
+                ))
+              :(canEdit&&React.createElement('span',{draggable:true,onDragStart:e=>onColDragStart(e,col.id),onDragEnd:endDrag,
+                  title:'Drag to reorder column',
+                  style:{cursor:'grab',color:T2,fontSize:14,lineHeight:1,flexShrink:0,padding:'4px 6px',margin:'-4px -6px',opacity:0.55,letterSpacing:'-1px'}},'⠿⠿')),
             editColId===col.id&&canEdit
               ?React.createElement('input',{autoFocus:true,value:editColTitle,onChange:e=>setEditColTitle(e.target.value),
                   onBlur:()=>doRenameCol(col.id,editColTitle||col.title),
@@ -1105,7 +1125,7 @@ function App(){
               onMouseEnter:e=>e.currentTarget.style.color=T1,onMouseLeave:e=>e.currentTarget.style.color=T2},'×')
           ),
           React.createElement('div',{onDragOver:e=>onColBodyOver(e,col.id),onDrop:e=>onColBodyDrop(e,col.id),
-            style:{padding:'0 7px',overflowY:'auto',flex:1,minHeight:0,WebkitOverflowScrolling:'touch',touchAction:'pan-x pan-y',overscrollBehavior:'contain'}},
+            style:{padding:'0 7px',overflowY:'auto',flex:1,minHeight:0,WebkitOverflowScrolling:'touch',touchAction:'pan-y',overscrollBehavior:'contain'}},
             cards.length===0&&React.createElement('div',{style:{minHeight:64,borderRadius:'var(--border-radius-md)',border:dropT?.colId===col.id?'2px dashed #378ADD':'2px dashed transparent',background:dropT?.colId===col.id?'rgba(55,138,221,0.07)':'transparent',transition:'border-color 0.15s,background 0.15s',margin:'4px 0'}}),
             cards.map((card)=>{
               const isDragging=dragCId===card.id;
