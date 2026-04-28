@@ -584,18 +584,25 @@ function App(){
   const onCardTouchStart=(e,cardId,colId)=>{
     if(e.touches.length!==1)return;
     const touch=e.touches[0];const el=e.currentTarget;const rect=el.getBoundingClientRect();
-    touchStartPos.current={startX:touch.clientX,startY:touch.clientY,elLeft:rect.left,elTop:rect.top,elW:rect.width,cardId,colId,el};
+    touchStartPos.current={startX:touch.clientX,startY:touch.clientY,elLeft:rect.left,elTop:rect.top,elW:rect.width,cardId,colId,el,scrollAborted:false,dirLocked:false};
   };
   const onCardTouchMove=(e)=>{
-    const sp=touchStartPos.current;if(!sp)return;
+    const sp=touchStartPos.current;if(!sp||sp.scrollAborted)return;
     const touch=e.touches[0];const dx=touch.clientX-sp.startX,dy=touch.clientY-sp.startY;
-    if(!dragR.current&&Math.hypot(dx,dy)>6){
+    const dist=Math.hypot(dx,dy);
+    if(!sp.dirLocked){
+      if(dist<8)return;// wait for clear intent
+      sp.dirLocked=true;
+      // Yatay hareket → bu bir scroll gesture, drag'i iptal et
+      if(Math.abs(dx)>Math.abs(dy)){sp.scrollAborted=true;return;}
+    }
+    if(!dragR.current){
       dragR.current={type:'card',id:sp.cardId,srcColId:sp.colId};setDragCId(sp.cardId);
       const ghost=sp.el.cloneNode(true);
       ghost.style.cssText=`position:fixed;left:${sp.elLeft}px;top:${sp.elTop}px;width:${sp.elW}px;opacity:0.85;pointer-events:none;z-index:1000;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,0.18);transition:none;`;
       document.body.appendChild(ghost);touchGhostRef.current=ghost;
     }
-    if(!dragR.current)return;e.preventDefault();
+    e.preventDefault();
     if(touchGhostRef.current){touchGhostRef.current.style.left=(sp.elLeft+dx)+'px';touchGhostRef.current.style.top=(sp.elTop+dy)+'px';}
     if(touchGhostRef.current)touchGhostRef.current.style.display='none';
     const hit=document.elementFromPoint(touch.clientX,touch.clientY);
@@ -613,7 +620,8 @@ function App(){
   const onCardTouchEnd=(e)=>{
     const sp=touchStartPos.current;
     if(touchGhostRef.current){document.body.removeChild(touchGhostRef.current);touchGhostRef.current=null;}
-    if(!sp||!dragR.current){touchStartPos.current=null;return;}
+    // Scroll aborted veya drag hiç başlamadıysa temiz çıkış
+    if(!sp||sp.scrollAborted||!dragR.current){touchStartPos.current=null;if(dragR.current?.type==='card')endDrag();return;}
     const touch=e.changedTouches[0];
     const hit=document.elementFromPoint(touch.clientX,touch.clientY);
     const cardEl=hit?.closest('[data-card-id]');const colEl=hit?.closest('[data-col-id]');
@@ -871,7 +879,7 @@ function App(){
     ),
 
     React.createElement('div',{style:{display:'flex',gap:isMobile?8:10,padding:isMobile?'8px':'12px',overflowX:'auto',flex:1,alignItems:'flex-start',
-      scrollSnapType:isMobile?'x mandatory':'none',WebkitOverflowScrolling:'touch'}},
+      scrollSnapType:isMobile?'x mandatory':'none',WebkitOverflowScrolling:'touch',touchAction:'pan-x pan-y'}},
       cols.map(col=>{
         const cards=getCards(col.id,boardId);
         const isDropLeft=dropColT?.colId===col.id&&dropColT?.side==='left'&&dragColId!==col.id;
@@ -905,7 +913,7 @@ function App(){
               onMouseEnter:e=>e.currentTarget.style.color=T1,onMouseLeave:e=>e.currentTarget.style.color=T2},'×')
           ),
           React.createElement('div',{onDragOver:e=>onColBodyOver(e,col.id),onDrop:e=>onColBodyDrop(e,col.id),
-            style:{padding:'0 7px',overflowY:'auto',flex:1,minHeight:8}},
+            style:{padding:'0 7px',overflowY:'auto',flex:1,minHeight:8,WebkitOverflowScrolling:'touch',touchAction:'pan-y'}},
             cards.map((card)=>{
               const isDragging=dragCId===card.id;
               const isDropBefore=dropT?.colId===col.id&&dropT?.cardId===card.id&&dropT?.top;
