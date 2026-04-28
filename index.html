@@ -1,7 +1,8 @@
 
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <style>
-html,body{overflow-x:hidden}
+html,body{margin:0;padding:0}
 
 :root{
   --font-sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
@@ -34,8 +35,8 @@ html,body{overflow-x:hidden}
     --color-border-danger:#7f1d1d;
   }
 }
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:var(--font-sans);font-size:14px;color:var(--color-text-primary)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:var(--font-sans);font-size:14px;color:var(--color-text-primary);overscroll-behavior:none}
 input,textarea,button{font-family:var(--font-sans);font-size:13px;color:var(--color-text-primary)}
 input,textarea{background:var(--color-background-primary);border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);padding:7px 10px;outline:none;width:100%}
 input:focus,textarea:focus{border-color:var(--color-border-primary);box-shadow:0 0 0 2px rgba(55,138,221,0.15)}
@@ -112,11 +113,11 @@ function demo(bid){
   const now=Date.now();
   const colTitles=['Backlog','In Progress','Review','Done'];
   const colIds=[c1,c2,c3,c4];
-  const mk=(colId,title,desc,labels,due,pos,cl,actExtra,cover,assignee)=>({
+  const mk=(colId,title,desc,labels,due,pos,cl,actExtra,cover,assignees)=>({
     id:uid(),colId,boardId:bid,title,desc,labels,due,pos,
     checklist:(cl||[]).map(t=>({id:uid(),text:t.t,done:t.d||false})),
     activity:[{type:'create',colTitle:colTitles[colIds.indexOf(colId)],ts:now-86400000*3},...(actExtra||[])],
-    cover:cover||'',assignee:assignee||''
+    cover:cover||'',assignees:Array.isArray(assignees)?assignees:(assignees?[assignees]:[])
   });
   return{
     cols:[
@@ -175,7 +176,8 @@ function CardModal({card,patchCard,deleteCard,onClose,canEdit,isMobile}){
   const[due,setDue]=useState(card.due||'');
   const[labels,setLabels]=useState(card.labels||[]);
   const[cover,setCover]=useState(card.cover||'');
-  const[assignee,setAssignee]=useState(card.assignee||'');
+  const[assignees,setAssignees]=useState(()=>{const a=card.assignees||card.assignee;return Array.isArray(a)?a:(a?[a]:[]);});
+  const[newAssignee,setNewAssignee]=useState('');
   const[checklist,setChecklist]=useState(card.checklist||[]);
   const[newCI,setNewCI]=useState('');
   const[saved,setSaved]=useState(false);
@@ -183,11 +185,12 @@ function CardModal({card,patchCard,deleteCard,onClose,canEdit,isMobile}){
   useEffect(()=>{
     setTitle(card.title);setDesc(card.desc||'');setDue(card.due||'');
     setLabels(card.labels||[]);setCover(card.cover||'');
-    setAssignee(card.assignee||'');setChecklist(card.checklist||[]);setSaved(false);
+    const a=card.assignees||card.assignee;setAssignees(Array.isArray(a)?a:(a?[a]:[]));
+    setChecklist(card.checklist||[]);setSaved(false);
   },[card.id]);
 
   const mk=()=>setSaved(false);
-  const save=()=>{patchCard(card.id,{title:title.trim()||card.title,desc,due,labels,cover,assignee,checklist});setSaved(true);setTimeout(()=>setSaved(false),1500);};
+  const save=()=>{patchCard(card.id,{title:title.trim()||card.title,desc,due,labels,cover,assignees,checklist});setSaved(true);setTimeout(()=>setSaved(false),1500);};
   const toggleL=k=>{setLabels(l=>l.includes(k)?l.filter(x=>x!==k):[...l,k]);mk();};
   const addCI=()=>{if(!newCI.trim())return;setChecklist(l=>[...l,{id:uid(),text:newCI.trim(),done:false}]);setNewCI('');mk();};
   const toggleCI=id=>{setChecklist(l=>l.map(i=>i.id===id?{...i,done:!i.done}:i));mk();};
@@ -248,8 +251,21 @@ function CardModal({card,patchCard,deleteCard,onClose,canEdit,isMobile}){
           )
         ),
         React.createElement('div',{style:{flex:1}},
-          React.createElement(SL,{txt:'Assignee'}),
-          React.createElement('input',{type:'text',value:assignee,onChange:e=>{setAssignee(e.target.value);mk();},placeholder:'Name...',maxLength:20})
+          React.createElement(SL,{txt:'Assignees'}),
+          assignees.length>0&&React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:4,marginBottom:6}},
+            assignees.map((a,i)=>React.createElement('span',{key:i,style:{display:'inline-flex',alignItems:'center',gap:4,fontSize:11,background:BG3,border:BDS,borderRadius:10,padding:'2px 6px 2px 8px',color:T1}},
+              a,
+              React.createElement('button',{onClick:()=>{setAssignees(p=>p.filter((_,j)=>j!==i));mk();},style:{border:'none',background:'none',color:T2,padding:0,lineHeight:1,fontSize:12,cursor:'pointer'}},'×')
+            ))
+          ),
+          React.createElement('div',{style:{display:'flex',gap:5}},
+            React.createElement('input',{type:'text',value:newAssignee,
+              onChange:e=>setNewAssignee(e.target.value),
+              onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();const v=newAssignee.trim();if(v&&!assignees.includes(v)){setAssignees(p=>[...p,v]);mk();}setNewAssignee('');}},
+              placeholder:'Add name...',maxLength:30,style:{flex:1}}),
+            React.createElement('button',{onClick:()=>{const v=newAssignee.trim();if(v&&!assignees.includes(v)){setAssignees(p=>[...p,v]);mk();}setNewAssignee('');},
+              style:{padding:'4px 8px',fontSize:12,flexShrink:0},title:'Add assignee'},'+')
+          )
         )
       ),
 
@@ -458,12 +474,42 @@ function App(){
   const[dropBoardT,setDropBoardT]=useState(null);
 
   const dragR=useRef(null);
+  const colsScrollRef=useRef(null);
+  // Preserve horizontal scroll position across re-renders
+  const colsScrollPos=useRef(0);
+  useEffect(()=>{
+    const el=colsScrollRef.current;if(!el)return;
+    el.scrollLeft=colsScrollPos.current;
+    const save=()=>{colsScrollPos.current=el.scrollLeft;};
+    el.addEventListener('scroll',save,{passive:true});
+    return()=>el.removeEventListener('scroll',save);
+  });
+
+  // Kill any stuck drag when touch is cancelled, tab changes or window loses focus
+  useEffect(()=>{
+    const stop=()=>{
+      cancelLongPress();
+      cleanGhost();
+      if(touchStartPos.current)touchStartPos.current=null;
+      if(dragR.current){dragR.current=null;setDragCId(null);setDragColId(null);setDragBoardId(null);setDropT(null);setDropColT(null);setDropBoardT(null);}
+    };
+    const onVis=()=>{if(document.hidden)stop();};
+    window.addEventListener('touchcancel',stop,{passive:true});
+    window.addEventListener('blur',stop);
+    document.addEventListener('visibilitychange',onVis);
+    return()=>{
+      window.removeEventListener('touchcancel',stop);
+      window.removeEventListener('blur',stop);
+      document.removeEventListener('visibilitychange',onVis);
+    };
+  },[]);
   const[dragCId,setDragCId]=useState(null);
   const[dragColId,setDragColId]=useState(null);
   const[dropT,setDropT]=useState(null);
   const[dropColT,setDropColT]=useState(null);
   const touchStartPos=useRef(null);
   const touchGhostRef=useRef(null);
+  const longPressTimer=useRef(null);
 
   const mut=useCallback(fn=>setDB(prev=>{
     const n=fn({...prev,cards:[...prev.cards],cols:[...prev.cols],
@@ -527,7 +573,7 @@ function App(){
     const cards=getCards(colId,boardId);const pos=cards.length?cards.at(-1).pos+1024:1024;
     const col=db.cols.find(c=>c.id===colId);
     mut(d=>({...d,cards:[...d.cards,{id:uid(),colId,boardId,title:newCardTitle.trim(),desc:'',labels:[],due:'',pos,
-      checklist:[],activity:[{type:'create',colTitle:col?.title||'',ts:Date.now()}],cover:'',assignee:''}]}));
+      checklist:[],activity:[{type:'create',colTitle:col?.title||'',ts:Date.now()}],cover:'',assignees:[]}]}));
     setNewCardTitle('');setAddCardCol(null);
   };
   const patchCard=(cid,patch)=>mut(d=>({...d,cards:d.cards.map(c=>c.id===cid?{...c,...patch}:c)}));
@@ -561,7 +607,7 @@ function App(){
     if(!dragBoardId||dragBoardId===targetId){setDragBoardId(null);setDropBoardT(null);return;}
     const side=dropBoardT?.side||'right';
     mut(d=>{
-      const all=d.boards.filter(b=>b.uid===user?.id||(b.collaborators||[]).includes(user?.id)).sort((a,b)=>(a.pos||0)-(b.pos||0));
+      const all=d.boards.filter(b=>b.uid===user?.id||(b.collaborators||[]).some(c=>c.id===user?.id)).sort((a,b)=>(a.pos||0)-(b.pos||0));
       const filt=all.filter(b=>b.id!==dragBoardId);
       const ti=filt.findIndex(b=>b.id===targetId);
       const ins=side==='left'?ti:(ti<0?filt.length:ti+1);
@@ -581,29 +627,59 @@ function App(){
   const clearDoneInbox=()=>{const uid_=user?.id;mut(d=>({...d,inbox:{...(d.inbox||{}),[uid_]:((d.inbox||{})[uid_]||[]).filter(i=>!i.done)}}));};
 
   // Touch drag
+  // Long-press touch drag — 400 ms hold activates drag, any earlier movement lets native scroll work
+  const LONG_PRESS_MS=400;
+  const cancelLongPress=()=>{if(longPressTimer.current){clearTimeout(longPressTimer.current);longPressTimer.current=null;}};
+  const cleanGhost=()=>{
+    try{
+      if(touchGhostRef.current){touchGhostRef.current.remove();touchGhostRef.current=null;}
+      document.querySelectorAll('[data-touch-ghost="true"]').forEach(el=>el.remove());
+    }catch(err){touchGhostRef.current=null;}
+  };
+
   const onCardTouchStart=(e,cardId,colId)=>{
     if(e.touches.length!==1)return;
-    const touch=e.touches[0];const el=e.currentTarget;const rect=el.getBoundingClientRect();
-    touchStartPos.current={startX:touch.clientX,startY:touch.clientY,elLeft:rect.left,elTop:rect.top,elW:rect.width,cardId,colId,el,scrollAborted:false,dirLocked:false};
-  };
-  const onCardTouchMove=(e)=>{
-    const sp=touchStartPos.current;if(!sp||sp.scrollAborted)return;
-    const touch=e.touches[0];const dx=touch.clientX-sp.startX,dy=touch.clientY-sp.startY;
-    const dist=Math.hypot(dx,dy);
-    if(!sp.dirLocked){
-      if(dist<8)return;// wait for clear intent
-      sp.dirLocked=true;
-      // Yatay hareket → bu bir scroll gesture, drag'i iptal et
-      if(Math.abs(dx)>Math.abs(dy)){sp.scrollAborted=true;return;}
-    }
-    if(!dragR.current){
-      dragR.current={type:'card',id:sp.cardId,srcColId:sp.colId};setDragCId(sp.cardId);
+    cancelLongPress();
+    const touch=e.touches[0];
+    const el=e.currentTarget.closest('[data-card-id]')||e.currentTarget;
+    const rect=el.getBoundingClientRect();
+    touchStartPos.current={startX:touch.clientX,startY:touch.clientY,
+      elLeft:rect.left,elTop:rect.top,elW:rect.width,cardId,colId,el,active:false};
+    // Start long-press timer — only activate drag after hold
+    longPressTimer.current=setTimeout(()=>{
+      const sp=touchStartPos.current;
+      if(!sp||sp.active)return;
+      sp.active=true;
+      dragR.current={type:'card',id:sp.cardId,srcColId:sp.colId};
+      setDragCId(sp.cardId);
+      // Haptic feedback
+      if(navigator.vibrate)navigator.vibrate(40);
+      // Create ghost at current card position
+      cleanGhost();
       const ghost=sp.el.cloneNode(true);
-      ghost.style.cssText=`position:fixed;left:${sp.elLeft}px;top:${sp.elTop}px;width:${sp.elW}px;opacity:0.85;pointer-events:none;z-index:1000;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,0.18);transition:none;`;
-      document.body.appendChild(ghost);touchGhostRef.current=ghost;
+      ghost.dataset.touchGhost='true';
+      ghost.style.cssText=`position:fixed;left:${sp.elLeft}px;top:${sp.elTop}px;width:${sp.elW}px;opacity:0.9;pointer-events:none;z-index:1000;border-radius:6px;box-shadow:0 8px 28px rgba(0,0,0,0.22);transform:scale(1.03);transition:none;`;
+      document.body.appendChild(ghost);
+      touchGhostRef.current=ghost;
+    },LONG_PRESS_MS);
+  };
+
+  const onCardTouchMove=(e)=>{
+    const sp=touchStartPos.current;if(!sp)return;
+    const touch=e.touches[0];
+    const dx=touch.clientX-sp.startX,dy=touch.clientY-sp.startY;
+    if(!sp.active){
+      // If user moved more than 8px before long-press fired → cancel drag, let native scroll
+      if(Math.hypot(dx,dy)>8){cancelLongPress();touchStartPos.current=null;}
+      return;
     }
+    // Drag is active — block native scroll
     e.preventDefault();
-    if(touchGhostRef.current){touchGhostRef.current.style.left=(sp.elLeft+dx)+'px';touchGhostRef.current.style.top=(sp.elTop+dy)+'px';}
+    if(touchGhostRef.current){
+      touchGhostRef.current.style.left=(sp.elLeft+dx)+'px';
+      touchGhostRef.current.style.top=(sp.elTop+dy)+'px';
+    }
+    // Hit-test for drop target
     if(touchGhostRef.current)touchGhostRef.current.style.display='none';
     const hit=document.elementFromPoint(touch.clientX,touch.clientY);
     if(touchGhostRef.current)touchGhostRef.current.style.display='';
@@ -617,11 +693,12 @@ function App(){
       setDropT(t=>(!t||t.colId!==cid||t.cardId)?{colId:cid,cardId:null}:t);
     }
   };
+
   const onCardTouchEnd=(e)=>{
+    cancelLongPress();
     const sp=touchStartPos.current;
-    if(touchGhostRef.current){document.body.removeChild(touchGhostRef.current);touchGhostRef.current=null;}
-    // Scroll aborted veya drag hiç başlamadıysa temiz çıkış
-    if(!sp||sp.scrollAborted||!dragR.current){touchStartPos.current=null;if(dragR.current?.type==='card')endDrag();return;}
+    cleanGhost();
+    if(!sp||!sp.active||!dragR.current){touchStartPos.current=null;if(sp&&!sp.active)endDrag();return;}
     const touch=e.changedTouches[0];
     const hit=document.elementFromPoint(touch.clientX,touch.clientY);
     const cardEl=hit?.closest('[data-card-id]');const colEl=hit?.closest('[data-col-id]');
@@ -638,6 +715,115 @@ function App(){
       setDB(prev=>{const ae=mkAct(prev,tcid);const cards=prev.cards.filter(c=>c.colId===tcid&&c.boardId===boardId&&c.id!==dr.id).sort((a,b)=>a.pos-b.pos);const newPos=cards.length?cards.at(-1).pos+1024:1024;const n={...prev,cards:prev.cards.map(c=>c.id===dr.id?{...c,colId:tcid,pos:newPos,activity:[...(c.activity||[]),...ae]}:c)};sv(n);return n;});
     }
     touchStartPos.current=null;endDrag();
+  };
+
+  // ── Generic mobile long-press drag: boards & columns ─────────────────────
+  const startTouchItemDrag=(e,type,id)=>{
+    if(e.touches.length!==1)return;
+    cancelLongPress();
+    const touch=e.touches[0];
+    const selector=type==='board'?'[data-board-id]':'[data-col-id]';
+    const el=e.currentTarget.closest(selector)||e.currentTarget;
+    const rect=el.getBoundingClientRect();
+    touchStartPos.current={type,id,startX:touch.clientX,startY:touch.clientY,
+      elLeft:rect.left,elTop:rect.top,elW:rect.width,elH:rect.height,el,active:false};
+    longPressTimer.current=setTimeout(()=>{
+      const sp=touchStartPos.current;
+      if(!sp||sp.active||sp.type!==type||sp.id!==id)return;
+      sp.active=true;
+      dragR.current={type,id};
+      if(type==='board')setDragBoardId(id);
+      if(type==='col')setDragColId(id);
+      if(navigator.vibrate)navigator.vibrate(40);
+      cleanGhost();
+      const ghost=sp.el.cloneNode(true);
+      ghost.dataset.touchGhost='true';
+      ghost.style.cssText=`position:fixed;left:${sp.elLeft}px;top:${sp.elTop}px;width:${sp.elW}px;height:${sp.elH}px;opacity:0.9;pointer-events:none;z-index:1000;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,0.22);transform:scale(1.02);transition:none;overflow:hidden;`;
+      document.body.appendChild(ghost);touchGhostRef.current=ghost;
+    },LONG_PRESS_MS);
+  };
+
+  const onTouchItemMove=(e)=>{
+    const sp=touchStartPos.current;
+    if(!sp||(sp.type!=='board'&&sp.type!=='col'))return;
+    const touch=e.touches[0];
+    const dx=touch.clientX-sp.startX,dy=touch.clientY-sp.startY;
+    if(!sp.active){
+      if(Math.hypot(dx,dy)>8){cancelLongPress();touchStartPos.current=null;}
+      return;
+    }
+    e.preventDefault();
+    if(touchGhostRef.current){touchGhostRef.current.style.left=(sp.elLeft+dx)+'px';touchGhostRef.current.style.top=(sp.elTop+dy)+'px';}
+    if(touchGhostRef.current)touchGhostRef.current.style.display='none';
+    const hit=document.elementFromPoint(touch.clientX,touch.clientY);
+    if(touchGhostRef.current)touchGhostRef.current.style.display='';
+    if(sp.type==='board'){
+      const boardEl=hit?.closest('[data-board-id]');
+      if(boardEl&&boardEl.dataset.boardId!==sp.id){
+        const rect=boardEl.getBoundingClientRect();
+        setDropBoardT({bid:boardEl.dataset.boardId,side:touch.clientX<rect.left+rect.width/2?'left':'right'});
+      }
+    }else if(sp.type==='col'){
+      const colEl=hit?.closest('[data-col-id]');
+      if(colEl&&colEl.dataset.colId!==sp.id){
+        const rect=colEl.getBoundingClientRect();
+        setDropColT({colId:colEl.dataset.colId,side:touch.clientX<rect.left+rect.width/2?'left':'right'});
+      }
+    }
+  };
+
+  const onTouchItemEnd=(e)=>{
+    cancelLongPress();
+    const sp=touchStartPos.current;
+    cleanGhost();
+    if(!sp||!sp.active||!dragR.current||(sp.type!=='board'&&sp.type!=='col')){
+      touchStartPos.current=null;endDrag();return;
+    }
+    const touch=e.changedTouches[0];
+    const hit=document.elementFromPoint(touch.clientX,touch.clientY);
+    if(sp.type==='board'){
+      const boardEl=hit?.closest('[data-board-id]');
+      const targetId=boardEl?.dataset.boardId;
+      if(targetId&&targetId!==sp.id){
+        const rect=boardEl.getBoundingClientRect();
+        const side=touch.clientX<rect.left+rect.width/2?'left':'right';
+        mut(d=>{
+          const all=d.boards.filter(b=>b.uid===user?.id||(b.collaborators||[]).some(c=>c.id===user?.id)).sort((a,b)=>(a.pos||0)-(b.pos||0));
+          const moving=all.find(b=>b.id===sp.id);if(!moving)return d;
+          const filt=all.filter(b=>b.id!==sp.id);
+          const ti=filt.findIndex(b=>b.id===targetId);
+          const ins=side==='left'?ti:(ti<0?filt.length:ti+1);
+          filt.splice(ins,0,moving);
+          const pm=Object.fromEntries(filt.map((b,i)=>[b.id,(i+1)*1024]));
+          return{...d,boards:d.boards.map(b=>pm[b.id]!==undefined?{...b,pos:pm[b.id]}:b)};
+        });
+      }
+      setDragBoardId(null);setDropBoardT(null);
+    }else if(sp.type==='col'){
+      const colEl=hit?.closest('[data-col-id]');
+      const targetId=colEl?.dataset.colId;
+      if(targetId&&targetId!==sp.id){
+        const rect=colEl.getBoundingClientRect();
+        const side=touch.clientX<rect.left+rect.width/2?'left':'right';
+        setDB(prev=>{
+          const cols=prev.cols.filter(c=>c.boardId===boardId).sort((a,b)=>a.pos-b.pos);
+          const moving=cols.find(c=>c.id===sp.id);if(!moving)return prev;
+          const filt=cols.filter(c=>c.id!==sp.id);
+          const ti=filt.findIndex(c=>c.id===targetId);
+          const ins=side==='left'?ti:(ti<0?filt.length:ti+1);
+          filt.splice(ins,0,moving);
+          const pm=Object.fromEntries(filt.map((c,i)=>[c.id,(i+1)*1024]));
+          const n={...prev,cols:prev.cols.map(c=>pm[c.id]!==undefined?{...c,pos:pm[c.id]}:c)};
+          sv(n);return n;
+        });
+      }
+    }
+    touchStartPos.current=null;
+    dragR.current=null;
+    setDragBoardId(null);setDropBoardT(null);
+    setDragColId(null);setDropColT(null);
+    cleanGhost();
+    endDrag();
   };
 
   const onCardDragStart=(e,cardId,srcColId)=>{e.stopPropagation();dragR.current={type:'card',id:cardId,srcColId};setDragCId(cardId);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',cardId);};
@@ -799,11 +985,15 @@ function App(){
               :'none';
             return React.createElement('div',{
               key:b.id,
-              draggable:true,
-              onDragStart:e=>onBoardDragStart(e,b.id),
-              onDragOver:e=>onBoardDragOver(e,b.id),
-              onDrop:e=>onBoardDrop(e,b.id),
-              onDragEnd:onBoardDragEnd,
+              'data-board-id':b.id,
+              draggable:!isMobile,
+              onDragStart:!isMobile?e=>onBoardDragStart(e,b.id):undefined,
+              onDragOver:!isMobile?e=>onBoardDragOver(e,b.id):undefined,
+              onDrop:!isMobile?e=>onBoardDrop(e,b.id):undefined,
+              onDragEnd:!isMobile?onBoardDragEnd:undefined,
+              onTouchStart:isMobile?e=>startTouchItemDrag(e,'board',b.id):undefined,
+              onTouchMove:isMobile?onTouchItemMove:undefined,
+              onTouchEnd:isMobile?onTouchItemEnd:undefined,
               onClick:()=>{if(!dragBoardId){setBoardId(b.id);setPage('board');}},
               style:{width:200,background:BG,border:BD,borderRadius:'var(--border-radius-lg)',
                 padding:'1rem',cursor:'pointer',position:'relative',userSelect:'none',
@@ -846,7 +1036,7 @@ function App(){
   const isViewer=!isBoardOwner&&myBoardCollab?.role==='viewer';
   const canEdit=isBoardOwner||isAdmin;
 
-  return React.createElement('div',{style:{position:'relative',minHeight:'100vh',background:BG3,display:'flex',flexDirection:'column',overflow:'hidden'}},
+  return React.createElement('div',{style:{position:'relative',height:'100vh',background:BG3,display:'flex',flexDirection:'column',overflow:'hidden'}},
     React.createElement('h2',{className:'sr-only'},'Kanban board: '+(currentBoard?.name||'')),
     React.createElement('nav',{style:{background:BG,borderBottom:BD,padding:'0 '+(isMobile?'0.75rem':'1.25rem'),height:50,display:'flex',alignItems:'center',gap:isMobile?6:12,flexShrink:0}},
       React.createElement('button',{onClick:()=>setPage('home'),
@@ -854,7 +1044,6 @@ function App(){
         onMouseEnter:e=>e.currentTarget.style.background=BG2,onMouseLeave:e=>e.currentTarget.style.background='none'},
         React.createElement(Logo,{size:16}),React.createElement('span',null,'Boards')
       ),
-      React.createElement('span',{style:{color:T2,fontSize:13}},'›'),
       editingBoardName
         ?React.createElement('input',{autoFocus:true,value:editBoardNameVal,onChange:e=>setEditBoardNameVal(e.target.value),
             onBlur:()=>doRenameBoard(boardId,editBoardNameVal||currentBoard?.name),
@@ -878,8 +1067,8 @@ function App(){
       )
     ),
 
-    React.createElement('div',{style:{display:'flex',gap:isMobile?8:10,padding:isMobile?'8px':'12px',overflowX:'auto',flex:1,alignItems:'flex-start',
-      scrollSnapType:isMobile?'x mandatory':'none',WebkitOverflowScrolling:'touch',touchAction:'pan-x pan-y'}},
+    React.createElement('div',{ref:colsScrollRef,style:{display:'flex',gap:isMobile?8:10,padding:isMobile?'8px':'12px',overflowX:'auto',overflowY:'hidden',flex:1,minHeight:0,alignItems:'flex-start',
+      overscrollBehavior:'contain',WebkitOverflowScrolling:'touch',touchAction:'pan-x pan-y'}},
       cols.map(col=>{
         const cards=getCards(col.id,boardId);
         const isDropLeft=dropColT?.colId===col.id&&dropColT?.side==='left'&&dragColId!==col.id;
@@ -896,9 +1085,12 @@ function App(){
             border:BD,scrollSnapAlign:isMobile?'start':'none',
             opacity:isDraggingCol?0.4:1,display:'flex',flexDirection:'column',maxHeight:isMobile?'calc(100vh - 110px)':'calc(100vh - 74px)'}},
           React.createElement('div',{style:{padding:'9px 10px 7px',display:'flex',alignItems:'center',gap:6,userSelect:'none',flexShrink:0}},
-            canEdit&&React.createElement('span',{draggable:true,onDragStart:e=>onColDragStart(e,col.id),onDragEnd:endDrag,
+            canEdit&&React.createElement('span',{draggable:!isMobile,onDragStart:!isMobile?e=>onColDragStart(e,col.id):undefined,onDragEnd:!isMobile?endDrag:undefined,
+              onTouchStart:isMobile?e=>startTouchItemDrag(e,'col',col.id):undefined,
+              onTouchMove:isMobile?onTouchItemMove:undefined,
+              onTouchEnd:isMobile?onTouchItemEnd:undefined,
               title:'Drag to reorder column',
-              style:{cursor:'grab',color:T2,fontSize:14,lineHeight:1,flexShrink:0,padding:'1px 2px',opacity:0.55,letterSpacing:'-1px'}},'⠿⠿'),
+              style:{cursor:'grab',color:T2,fontSize:14,lineHeight:1,flexShrink:0,padding:'8px 10px',margin:'-8px -10px',opacity:0.55,letterSpacing:'-1px',touchAction:'manipulation'}},'⠿⠿'),
             editColId===col.id&&canEdit
               ?React.createElement('input',{autoFocus:true,value:editColTitle,onChange:e=>setEditColTitle(e.target.value),
                   onBlur:()=>doRenameCol(col.id,editColTitle||col.title),
@@ -913,7 +1105,8 @@ function App(){
               onMouseEnter:e=>e.currentTarget.style.color=T1,onMouseLeave:e=>e.currentTarget.style.color=T2},'×')
           ),
           React.createElement('div',{onDragOver:e=>onColBodyOver(e,col.id),onDrop:e=>onColBodyDrop(e,col.id),
-            style:{padding:'0 7px',overflowY:'auto',flex:1,minHeight:8,WebkitOverflowScrolling:'touch',touchAction:'pan-y'}},
+            style:{padding:'0 7px',overflowY:'auto',flex:1,minHeight:0,WebkitOverflowScrolling:'touch',touchAction:'pan-x pan-y',overscrollBehavior:'contain'}},
+            cards.length===0&&React.createElement('div',{style:{minHeight:64,borderRadius:'var(--border-radius-md)',border:dropT?.colId===col.id?'2px dashed #378ADD':'2px dashed transparent',background:dropT?.colId===col.id?'rgba(55,138,221,0.07)':'transparent',transition:'border-color 0.15s,background 0.15s',margin:'4px 0'}}),
             cards.map((card)=>{
               const isDragging=dragCId===card.id;
               const isDropBefore=dropT?.colId===col.id&&dropT?.cardId===card.id&&dropT?.top;
@@ -925,37 +1118,52 @@ function App(){
               return React.createElement('div',{key:card.id},
                 isDropBefore&&React.createElement('div',{style:{height:3,background:'#378ADD',borderRadius:2,margin:'2px 4px'}}),
                 React.createElement('div',{
-                  draggable:canEdit,'data-card-id':card.id,
-                  onDragStart:canEdit?e=>onCardDragStart(e,card.id,col.id):undefined,
-                  onDragOver:canEdit?e=>onCardDragOver(e,col.id,card.id):undefined,
-                  onDrop:canEdit?e=>onCardDrop(e,col.id,card.id):undefined,
-                  onDragEnd:canEdit?endDrag:undefined,
-                  onTouchStart:canEdit?e=>onCardTouchStart(e,card.id,col.id):undefined,
-                  onTouchMove:canEdit?onCardTouchMove:undefined,
-                  onTouchEnd:canEdit?onCardTouchEnd:undefined,
+                  draggable:canEdit&&!isMobile,'data-card-id':card.id,
+                  onDragStart:canEdit&&!isMobile?e=>onCardDragStart(e,card.id,col.id):undefined,
+                  onDragOver:canEdit&&!isMobile?e=>onCardDragOver(e,col.id,card.id):undefined,
+                  onDrop:canEdit&&!isMobile?e=>onCardDrop(e,col.id,card.id):undefined,
+                  onDragEnd:canEdit&&!isMobile?endDrag:undefined,
                   onClick:()=>setModalCard(card.id),
                   style:{background:BG,border:isDragging?'1px solid #378ADD':BD,borderRadius:'var(--border-radius-md)',
-                    marginBottom:5,cursor:'grab',opacity:isDragging?0.35:1,userSelect:'none',overflow:'hidden'},
-                  onMouseEnter:e=>{if(!isDragging)e.currentTarget.style.borderColor='var(--color-border-primary)';},
-                  onMouseLeave:e=>{if(!isDragging)e.currentTarget.style.borderColor='var(--color-border-tertiary)';}
+                    marginBottom:5,cursor:isMobile?'pointer':'grab',opacity:isDragging?0.35:1,
+                    userSelect:'none',overflow:'hidden',WebkitTapHighlightColor:'transparent',
+                    display:'flex',alignItems:'stretch'},
+                  onMouseEnter:e=>{if(!isDragging&&!isMobile)e.currentTarget.style.borderColor='var(--color-border-primary)';},
+                  onMouseLeave:e=>{if(!isDragging&&!isMobile)e.currentTarget.style.borderColor='var(--color-border-tertiary)';}
                 },
-                  card.cover&&React.createElement('div',{style:{height:5,background:card.cover}}),
-                  React.createElement('div',{style:{padding:'8px 10px'}},
-                    (card.labels||[]).length>0&&React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:3,marginBottom:5}},
-                      card.labels.map(lk=>{const l=LABELS.find(x=>x.k===lk);return l?React.createElement('span',{key:lk,style:{fontSize:10,fontWeight:500,padding:'1px 6px',borderRadius:10,background:l.bg,color:l.fg}},l.name):null;})
-                    ),
-                    React.createElement('p',{style:{margin:0,fontSize:12,color:T1,lineHeight:1.45}},card.title),
-                    cl.length>0&&React.createElement('div',{style:{marginTop:6}},
-                      React.createElement('div',{style:{display:'flex',justifyContent:'space-between',marginBottom:2}},
-                        React.createElement('span',{style:{fontSize:10,color:clPct===100?'#22c55e':T2}},clDone+'/'+cl.length+(clPct===100?' ✓':''))
+                  isMobile&&canEdit&&React.createElement('div',{
+                    'data-card-id':card.id,
+                    onTouchStart:e=>onCardTouchStart(e,card.id,col.id),
+                    onTouchMove:onCardTouchMove,
+                    onTouchEnd:onCardTouchEnd,
+                    onClick:e=>e.stopPropagation(),
+                    style:{display:'flex',alignItems:'center',justifyContent:'center',width:28,flexShrink:0,
+                      borderRight:BD,touchAction:'pan-y',cursor:'grab',color:T2,fontSize:13,
+                      opacity:0.4,userSelect:'none',letterSpacing:'-1px',background:'transparent'}
+                  },'⠿⠿'),
+                  React.createElement('div',{style:{flex:1,minWidth:0}},
+                    card.cover&&React.createElement('div',{style:{height:5,background:card.cover}}),
+                    React.createElement('div',{style:{padding:'8px 10px'}},
+                      (card.labels||[]).length>0&&React.createElement('div',{style:{display:'flex',flexWrap:'wrap',gap:3,marginBottom:5}},
+                        card.labels.map(lk=>{const l=LABELS.find(x=>x.k===lk);return l?React.createElement('span',{key:lk,style:{fontSize:10,fontWeight:500,padding:'1px 6px',borderRadius:10,background:l.bg,color:l.fg}},l.name):null;})
                       ),
-                      React.createElement('div',{style:{height:3,background:'var(--color-border-tertiary)',borderRadius:2,overflow:'hidden'}},
-                        React.createElement('div',{style:{height:'100%',width:clPct+'%',background:clPct===100?'#22c55e':'#378ADD',borderRadius:2}})
+                      React.createElement('p',{style:{margin:0,fontSize:12,color:T1,lineHeight:1.45}},card.title),
+                      cl.length>0&&React.createElement('div',{style:{marginTop:6}},
+                        React.createElement('div',{style:{display:'flex',justifyContent:'space-between',marginBottom:2}},
+                          React.createElement('span',{style:{fontSize:10,color:clPct===100?'#22c55e':T2}},clDone+'/'+cl.length+(clPct===100?' \u2713':''))
+                        ),
+                        React.createElement('div',{style:{height:3,background:'var(--color-border-tertiary)',borderRadius:2,overflow:'hidden'}},
+                          React.createElement('div',{style:{height:'100%',width:clPct+'%',background:clPct===100?'#22c55e':'#378ADD',borderRadius:2}})
+                        )
+                      ),
+                      (card.due||(card.assignees||[]).length>0||(card.assignee&&!card.assignees))&&React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginTop:6,gap:4}},
+                        card.due&&React.createElement('span',{style:{fontSize:11,color:dc?dc.fg:T2,background:dc?dc.bg:'transparent',padding:dc?'1px 5px':'0',borderRadius:4,fontWeight:dc?500:400,whiteSpace:'nowrap'}},(dc?dc.label+' \xb7 ':'')+card.due),
+                        React.createElement('div',{style:{display:'flex',gap:2,marginLeft:'auto',flexShrink:0}},
+                          (card.assignees||((card.assignee&&!card.assignees)?[card.assignee]:[])).slice(0,3).map((a,i)=>
+                            React.createElement('span',{key:i,title:a,style:{fontSize:10,color:T2,background:'var(--color-border-tertiary)',borderRadius:10,padding:'1px 6px',whiteSpace:'nowrap',maxWidth:64,overflow:'hidden',textOverflow:'ellipsis'}},a)
+                          )
+                        )
                       )
-                    ),
-                    (card.due||card.assignee)&&React.createElement('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginTop:6,gap:4}},
-                      card.due&&React.createElement('span',{style:{fontSize:11,color:dc?dc.fg:T2,background:dc?dc.bg:'transparent',padding:dc?'1px 5px':'0',borderRadius:4,fontWeight:dc?500:400,whiteSpace:'nowrap'}},(dc?dc.label+' · ':'')+card.due),
-                      card.assignee&&React.createElement('span',{style:{fontSize:10,color:T2,background:'var(--color-border-tertiary)',borderRadius:10,padding:'1px 7px',whiteSpace:'nowrap',maxWidth:80,overflow:'hidden',textOverflow:'ellipsis'}},card.assignee)
                     )
                   )
                 ),
